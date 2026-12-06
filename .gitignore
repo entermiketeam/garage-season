@@ -1,0 +1,10 @@
+# build outputs
+bin/
+Garage Season.app/
+
+# player runtime data
+save.json
+save_before_*.json
+accounts.json
+
+.DS_Store

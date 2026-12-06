@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гаражный проект</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#eee}
+  canvas{display:block}
+  #cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 2px #000;pointer-events:none}
+  #info{position:fixed;left:50%;top:calc(50% + 28px);transform:translateX(-50%);text-align:center;font-size:15px;text-shadow:0 1px 3px #000,0 0 6px #000;pointer-events:none;white-space:pre-line;max-width:90vw}
+  #msg{position:fixed;left:50%;top:18%;transform:translateX(-50%);font-size:20px;font-weight:600;text-shadow:0 1px 4px #000;pointer-events:none;text-align:center;transition:opacity .4s}
+  #help{position:fixed;left:12px;bottom:10px;font-size:12px;opacity:.75;text-shadow:0 1px 2px #000;pointer-events:none;white-space:pre-line}
+  #dash{position:fixed;right:14px;bottom:14px;background:rgba(10,12,14,.78);border:1px solid #444;border-radius:10px;padding:10px 14px;font-size:14px;line-height:1.55;min-width:190px;display:none;pointer-events:none}
+  #dash b{font-variant-numeric:tabular-nums;font-size:16px}
+  #lights span{display:inline-block;font-size:10px;padding:1px 4px;margin:4px 3px 0 0;border-radius:3px;background:#222;color:#555}
+  #lights span.on{background:#c62;color:#fff}
+  #lights span.ok{background:#2a6;color:#fff}
+  #list{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(12,14,16,.93);border:1px solid #555;border-radius:10px;padding:14px 18px;max-height:84vh;overflow:auto;display:none;font-size:13px;columns:2;column-gap:28px;width:min(860px,92vw);box-sizing:border-box}
+  #list h3{margin:0 0 8px;column-span:all;font-size:16px}
+  #list div{break-inside:avoid;padding:1px 0}
+  .st0{color:#777}.st1{color:#e5b53a}.st2{color:#5fd07a}
+  #start{position:fixed;inset:0;background:rgba(8,10,12,.88);display:flex;align-items:center;justify-content:center;z-index:5}
+  #start .box{max-width:720px;width:92vw;background:#15181c;border:1px solid #333;border-radius:14px;padding:24px 28px;box-sizing:border-box;max-height:94vh;overflow:auto}
+  #start h1{margin:0 0 4px;font-size:28px}
+  #start .sub{opacity:.7;margin-bottom:14px}
+  #start table{border-collapse:collapse;font-size:13px;width:100%}
+  #start td{padding:2px 8px 2px 0;vertical-align:top}
+  #start td:first-child{white-space:nowrap;color:#e5b53a;font-weight:600}
+  #start button{margin-top:16px;margin-right:8px;font-size:16px;padding:10px 20px;border-radius:8px;border:0;cursor:pointer;background:#2f6f62;color:#fff}
+  #start button.sec{background:#444}
+  #start p{font-size:14px;line-height:1.45}
+</style>
+</head>
+<body>
+<div id="cross"></div>
+<div id="info"></div>
+<div id="msg"></div>
+<div id="help">E — взять/бросить/снять · ЛКМ — установить/лить · Колесо — болты · Tab — список · F — машина · C — присесть</div>
+<div id="dash">
+  <div><b id="dSpd">0</b> км/ч &nbsp; <b id="dGear">N</b></div>
+  <div>Обороты: <b id="dRpm">0</b></div>
+  <div>Темп.: <b id="dTmp">0</b>°C</div>
+  <div>Бензин: <b id="dFuel">0</b> л · АКБ: <b id="dBat">0</b>%</div>
+  <div id="lights"><span id="lIgn">ЗАЖ</span><span id="lRun">ДВС</span><span id="lOil">МАСЛО</span><span id="lBat">АКБ</span><span id="lTmp">ТЕМП</span></div>
+</div>
+<div id="list"></div>
+<div id="start"><div class="box">
+  <h1>Гаражный проект</h1>
+  <div class="sub">Kaarna GT, 1974 г. Разобрана до последнего болта.</div>
+  <p>Кузов стоит на подставках в гараже, а детали разбросаны по полу. Соберите двигатель с нуля: опоры, блок, коленвал, поршни, прокладку, ГБЦ, распредвал и так далее. Потом поставьте подвеску, тормоза, колёса, проводку и топливную систему. Залейте масло, антифриз и бензин, затяните <b>каждый болт</b>, заведите машину и выезжайте на дорогу.<br>
+  Детали ставятся только в правильном порядке. Плохо затянутое колесо отвалится на ходу. Без масла или антифриза двигатель заклинит.</p>
+  <table>
+    <tr><td>WASD / Shift</td><td>ходить / бежать, C — присесть</td></tr>
+    <tr><td>E</td><td>взять деталь, бросить её или снять установленную (сначала открутите болты)</td></tr>
+    <tr><td>ЛКМ</td><td>установить деталь, когда появится зелёный силуэт; с канистрой — лить (удерживать)</td></tr>
+    <tr><td>Колесо мыши</td><td>вверх — затянуть болты, вниз — открутить</td></tr>
+    <tr><td>Tab</td><td>список узлов машины</td></tr>
+    <tr><td>F</td><td>сесть в машину / выйти (у левой двери)</td></tr>
+    <tr><td>В машине</td><td>I — зажигание, Q (держать) — стартер, W/S — газ/тормоз, A/D — руль, Space — ручник, Shift / Z — передача вверх / вниз</td></tr>
+    <tr><td>Подсказка</td><td>масло заливается в крышку клапанов, антифриз в радиатор, бензин в бак. Синяя бочка заправляет канистру. Аккумулятор, положенный у верстака, заряжается.</td></tr>
+  </table>
+  <button id="bPlay">Играть</button><button id="bNew" class="sec">Новая игра (сброс)</button>
+</div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const V3 = THREE.Vector3;
+const SAVE_KEY = 'garazh_kaarna_v1';
+const TPB = 3; // щелчков колеса на один болт
+
+// ---------- renderer / scene ----------
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const canvas = renderer.domElement;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9cc4e4);
+scene.fog = new THREE.Fog(0x9cc4e4, 70, 380);
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.03, 900);
+camera.rotation.order = 'YXZ';
+addEventListener('resize', () => { camera.aspect = innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+
+scene.add(new THREE.HemisphereLight(0xdde8ff, 0x4a5a3a, 0.75));
+const sun = new THREE.DirectionalLight(0xfff2dd, 1.6);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, {left:-30, right:30, top:30, bottom:-30, near:1, far:200});
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+
+// ---------- materials & helpers ----------
+const M = (c, r=.7, mt=.2, o) => { const x = new THREE.MeshStandardMaterial({color:c, roughness:r, metalness:mt}); if (o !== undefined) { x.transparent = true; x.opacity = o; x.depthWrite = false; } return x; };
+const m = {
+  body:M(0x2f6f62,.35,.35), iron:M(0x4b4f55,.65,.6), steel:M(0x9aa0a6,.35,.85), alu:M(0xb9bdc2,.4,.8),
+  dark:M(0x222326,.8,.3), black:M(0x111111,.9,.1), rubber:M(0x151515,.95,0), red:M(0x9b1c1c,.5,.3),
+  copper:M(0xb87333,.4,.8), chrome:M(0xe0e0e0,.12,1), glass:M(0x9fc3d6,.05,.1,.3), fabric:M(0x4a3a2c,.95,0),
+  white:M(0xf0f0f0,.5,.1), spring:M(0xc23b22,.5,.5), tail:M(0xaa1010,.3,.2), yellow:M(0xd8a91c,.6,.1),
+  green:M(0x2f9e44,.6,.1), jerry:M(0xb22222,.5,.3), concrete:M(0x8d8a85,.95,0), wall:M(0xb7b0a2,.9,0),
+  wood:M(0x8b6a43,.85,0), grass:M(0x5d7a3a,1,0), asphalt:M(0x3a3a3c,.95,0), blue:M(0x2050a0,.6,.3),
+  lamp:new THREE.MeshStandardMaterial({color:0xfff6d8, emissive:0x3a3424, roughness:.1}),
+};
+const shade = o => { o.castShadow = true; o.receiveShadow = true; return o; };
+function B(w,h,d,mt,x=0,y=0,z=0){ const o = shade(new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mt)); o.position.set(x,y,z); return o; }
+function C(r,h,mt,ax='y',x=0,y=0,z=0,r2=r,seg=18){ const o = shade(new THREE.Mesh(new THREE.CylinderGeometry(r,r2,h,seg), mt)); if(ax==='x') o.rotation.z = Math.PI/2; else if(ax==='z') o.rotation.x = Math.PI/2; o.position.set(x,y,z); return o; }
+function G(...k){ const g = new THREE.Group(); k.forEach(c => g.add(c)); return g; }
+const Z = new V3(0,0,1), Y = new V3(0,1,0);
+function beam(a,b,w,t,mt){ const A=new V3(...a), Bv=new V3(...b), d=Bv.clone().sub(A), L=d.length(); const o = shade(new THREE.Mesh(new THREE.BoxGeometry(w,t,L), mt)); o.position.copy(A).add(Bv).multiplyScalar(.5); o.quaternion.setFromUnitVectors(Z, d.normalize()); return o; }
+function tube(a,b,r,mt){ const A=new V3(...a), Bv=new V3(...b), d=Bv.clone().sub(A), L=d.length(); const o = shade(new THREE.Mesh(new THREE.CylinderGeometry(r,r,L,8), mt)); o.position.copy(A).add(Bv).multiplyScalar(.5); o.quaternion.setFromUnitVectors(Y, d.normalize()); return o; }
+function path(pts,r,mt){ const g = new THREE.Group(); for(let i=0;i<pts.length-1;i++) g.add(tube(pts[i],pts[i+1],r,mt)); return g; }
+function spring(r,h,n,mt,y0){ const g = new THREE.Group(); for(let i=0;i<n;i++){ const t = shade(new THREE.Mesh(new THREE.TorusGeometry(r,.009,6,16), mt)); t.rotation.x = Math.PI/2; t.position.y = y0 + i*h/(n-1); g.add(t);} return g; }
+const rel = c => p => [p[0]-c[0], p[1]-c[1], p[2]-c[2]];
+const rx = (o,a) => { o.rotation.x = a; return o; };
+const PZ = [1.065, 1.195, 1.325, 1.455];
+
+// ---------- типы деталей ----------
+const T = {
+  mount:{n:'Опора двигателя', b:()=>G(B(.12,.05,.16,m.iron,0,-.03,0), C(.04,.07,m.rubber,'y',0,.03,0))},
+  block:{n:'Блок цилиндров', b:()=>{ const g = G(B(.42,.3,.52,m.iron), B(.5,.04,.14,m.iron,0,-.12,0)); PZ.forEach(z=>g.add(C(.045,.01,m.dark,'y',0,.147,z-1.26))); return g; }},
+  crank:{n:'Коленчатый вал', b:()=>{ const g = G(C(.022,.6,m.steel,'z')); PZ.forEach((z,i)=>g.add(B(.05,.08,.025,m.steel,0,(i%3===0?1:-1)*.03,z-1.26))); g.add(C(.05,.03,m.steel,'z',0,0,.29)); return g; }},
+  piston:{n:'Поршень с шатуном', b:()=>G(C(.043,.06,m.alu,'y',0,.005,0), B(.02,.12,.02,m.steel,0,-.08,0))},
+  gasket:{n:'Прокладка ГБЦ', b:()=>G(B(.42,.006,.52,m.copper))},
+  head:{n:'Головка блока цилиндров', b:()=>G(B(.4,.12,.52,m.alu), B(.36,.02,.48,m.alu,0,.07,0))},
+  cam:{n:'Распределительный вал', b:()=>{ const g = G(C(.016,.52,m.steel,'z')); PZ.forEach(z=>g.add(B(.03,.04,.03,m.steel,0,.01,z-1.26))); g.add(C(.05,.015,m.steel,'z',0,0,.27)); return g; }},
+  rocker:{n:'Клапанная крышка', b:()=>G(B(.3,.06,.46,m.red), C(.025,.025,m.black,'y',.07,.04,.12))},
+  oilpan:{n:'Масляный поддон', b:()=>G(B(.4,.03,.5,m.steel,0,.03,0), B(.3,.09,.4,m.steel,0,-.02,0))},
+  tbelt:{n:'Ремень ГРМ', b:()=>G(C(.05,.02,m.steel,'z',0,-.21,0), C(.05,.02,m.steel,'z',.05,.27,0), tube([-.05,-.21,0],[0,.27,0],.007,m.rubber), tube([.05,-.21,0],[.1,.27,0],.007,m.rubber))},
+  intake:{n:'Впускной коллектор', b:()=>{ const g = G(B(.06,.06,.36,m.alu,-.06,.06,0)); PZ.forEach(z=>g.add(tube([-.04,.06,z-1.26],[.05,0,z-1.26],.018,m.alu))); return g; }},
+  carb:{n:'Карбюратор', b:()=>G(B(.1,.08,.1,m.alu), C(.03,.04,m.alu,'y',0,.05,0), C(.008,.06,m.steel,'x',.06,0,0))},
+  airf:{n:'Воздушный фильтр', b:()=>G(C(.12,.06,m.black,'y',0,0,0,.12,24), C(.03,.012,m.chrome,'y',0,.035,0))},
+  exman:{n:'Выпускной коллектор', b:()=>{ const g = G(B(.05,.05,.4,m.iron,.06,-.06,0)); PZ.forEach(z=>g.add(tube([-.03,.02,z-1.26],[.06,-.05,z-1.26],.02,m.iron))); g.add(tube([.06,-.06,-.05],[.06,-.15,-.05],.028,m.iron)); return g; }},
+  expipe:{n:'Приёмная труба глушителя', b:()=>{ const r = rel([.3,.3,-.2]); return path([r([.31,.59,1.21]),r([.32,.22,.85]),r([.32,.2,-1.2]),r([.38,.2,-1.37])],.028,m.iron); }},
+  muffler:{n:'Глушитель', b:()=>G(C(.1,.5,m.iron,'z'), tube([0,0,-.25],[0,-.02,-.42],.025,m.iron))},
+  dist:{n:'Трамблёр', b:()=>G(C(.035,.12,m.black,'y'), C(.045,.03,m.black,'y',0,.07,0))},
+  plug:{n:'Свеча зажигания', b:()=>G(C(.012,.06,m.white,'y'), C(.009,.025,m.steel,'y',0,-.04,0))},
+  wires:{n:'Высоковольтные провода', b:()=>{ const r = rel([.03,.92,1.15]); const g = new THREE.Group(); PZ.forEach(z=>g.add(path([r([-.12,.8,.95]),r([0,.93,(z+.95)/2]),r([.17,.9,z])],.006,m.black))); g.add(path([r([-.12,.8,.95]),r([-.3,.85,.7]),r([-.05,.85,.64])],.006,m.black)); return g; }},
+  clutch:{n:'Сцепление с маховиком', b:()=>G(C(.14,.03,m.steel,'z',0,0,0,.14,24), C(.11,.03,m.dark,'z',0,0,-.03))},
+  gearbox:{n:'Коробка передач', b:()=>G(C(.16,.12,m.alu,'z',0,0,.14,.12), B(.2,.2,.3,m.alu,0,0,-.08), C(.03,.08,m.steel,'z',0,-.02,-.26), rx(C(.01,.3,m.black,'y',0,.24,-.2),.15), C(.025,.025,m.black,'y',0,.39,-.18))},
+  starter:{n:'Стартер', b:()=>G(C(.045,.15,m.black,'z'), C(.03,.04,m.steel,'z',0,0,.09))},
+  alt:{n:'Генератор', b:()=>G(C(.065,.09,m.alu,'z'), C(.035,.02,m.steel,'z',0,0,.06))},
+  fanbelt:{n:'Ремень генератора', b:()=>G(tube([.12,-.18,0],[-.2,.08,0],.007,m.rubber), tube([.16,-.1,0],[-.12,.17,0],.007,m.rubber))},
+  radiator:{n:'Радиатор', b:()=>G(B(.56,.36,.04,m.dark), B(.6,.04,.06,m.black,0,.2,0), B(.6,.04,.06,m.black,0,-.2,0), C(.025,.04,m.chrome,'y',.2,.24,0))},
+  hoses:{n:'Патрубки радиатора', b:()=>G(tube([.15,.1,.13],[.05,.13,-.12],.022,m.rubber), tube([-.15,-.18,.13],[-.1,-.17,-.11],.022,m.rubber))},
+  battery:{n:'Аккумулятор', b:()=>G(B(.18,.17,.26,m.black), B(.17,.01,.25,m.dark,0,.09,0))},
+  terminals:{n:'Клеммы и кабели АКБ', b:()=>G(C(.015,.03,m.red,'y',.05,0,.08), C(.015,.03,m.black,'y',.05,0,-.08), path([[.05,.01,.08],[0,-.1,-.2],[-.33,-.36,-.7]],.008,m.red), path([[.05,.01,-.08],[.2,-.2,-.1]],.008,m.black))},
+  wiring:{n:'Жгут проводки', b:()=>G(B(.15,.1,.05,m.black,.3,0,0), tube([-.6,-.05,0],[.6,-.05,0],.012,m.dark), tube([0,-.05,0],[-.1,-.1,.3],.01,m.red), tube([.3,-.05,0],[.45,-.1,.4],.01,m.blue))},
+  tank:{n:'Топливный бак', b:()=>G(B(.6,.18,.44,m.iron), C(.03,.15,m.iron,'y',.22,.12,-.1))},
+  fpump:{n:'Бензонасос', b:()=>G(B(.06,.07,.06,m.dark), C(.01,.04,m.steel,'x',-.04,0,0))},
+  fline:{n:'Топливная магистраль', b:()=>{ const r = rel([-.25,.3,0]); return path([r([-.1,.3,-1.32]),r([-.32,.3,-1.0]),r([-.32,.3,.95]),r([-.26,.48,1.08]),r([-.3,.75,1.15]),r([-.32,.82,1.22])],.007,m.steel); }},
+  rack:{n:'Рулевая рейка', b:()=>G(C(.025,.9,m.steel,'x'), B(.12,.08,.08,m.iron,.2,0,0), tube([.45,0,0],[.6,-.02,-.24],.012,m.steel), tube([-.45,0,0],[-.6,-.02,-.24],.012,m.steel))},
+  swheel:{n:'Руль с колонкой', b:()=>{ const t = shade(new THREE.Mesh(new THREE.TorusGeometry(.17,.014,8,28), m.black)); const inner = G(t, B(.32,.025,.012,m.black), B(.025,.16,.012,m.black,0,-.08,0), C(.035,.03,m.chrome,'z')); inner.rotation.x = -.35; return G(inner, tube([0,0,.02],[-.05,-.3,.45],.018,m.dark)); }},
+  seat:{n:'Сиденье', b:()=>G(B(.46,.1,.48,m.fabric), rx(B(.46,.6,.1,m.fabric,0,.32,-.24),-.15), B(.4,.05,.4,m.dark,0,-.07,0))},
+  strut:{n:'Передняя стойка', b:()=>G(C(.03,.42,m.steel,'y',0,-.02,0), spring(.06,.2,6,m.spring,-.02), C(.07,.03,m.dark,'y',0,.2,0))},
+  axle:{n:'Задний мост', b:()=>G(C(.04,1.3,m.iron,'x'), shade(new THREE.Mesh(new THREE.SphereGeometry(.13,16,12), m.iron)), C(.05,.14,m.iron,'z',0,0,.17))},
+  shock:{n:'Задний амортизатор', b:()=>G(C(.022,.36,m.steel), spring(.045,.18,5,m.spring,-.05))},
+  disc:{n:'Передний дисковый тормоз', b:()=>G(C(.12,.025,m.steel,'x',0,0,0,.12,24), B(.04,.09,.07,m.red,-.02,.08,-.05))},
+  drum:{n:'Задний барабанный тормоз', b:()=>G(C(.12,.07,m.iron,'x',0,0,0,.12,24))},
+  wheel:{n:'Колесо', b:()=>{ const g = G(C(.29,.17,m.rubber,'x',0,0,0,.29,26), C(.19,.175,m.steel,'x',0,0,0,.19,22), C(.06,.18,m.chrome,'x')); for(let i=0;i<5;i++){ const a=i/5*Math.PI*2; g.add(B(.182,.035,.035,m.dark,0,Math.cos(a)*.12,Math.sin(a)*.12)); } return g; }},
+  dshaft:{n:'Карданный вал', b:()=>G(tube([0,.06,.84],[0,-.05,-.84],.03,m.steel), C(.045,.06,m.dark,'z',0,.06,.8), C(.045,.06,m.dark,'z',0,-.05,-.8))},
+  hood:{n:'Капот', b:()=>G(B(1.42,.03,1.28,m.body), B(.28,.008,1.24,m.black,0,.017,0))},
+  trunk:{n:'Крышка багажника', b:()=>G(B(1.42,.03,.58,m.body), B(.28,.008,.54,m.black,0,.017,0))},
+  doorL:{n:'Дверь левая', b:()=>G(B(.05,.42,1.05,m.body), B(.02,.34,.92,m.glass,0,.38,-.02), B(.04,.04,1.0,m.body,0,.56,-.02), B(.02,.025,.12,m.chrome,.035,.12,-.35))},
+  doorR:{n:'Дверь правая', b:()=>G(B(.05,.42,1.05,m.body), B(.02,.34,.92,m.glass,0,.38,-.02), B(.04,.04,1.0,m.body,0,.56,-.02), B(.02,.025,.12,m.chrome,-.035,.12,-.35))},
+  bumper:{n:'Бампер', b:()=>G(B(1.62,.1,.08,m.chrome), B(.1,.12,.1,m.rubber,.5,0,0), B(.1,.12,.1,m.rubber,-.5,0,0))},
+  hlight:{n:'Фара', b:()=>G(C(.085,.05,m.chrome,'z',0,0,0,.085,20), C(.072,.012,m.lamp,'z',0,0,.026,.072,20))},
+  // канистры
+  oilcan:{n:'Канистра моторного масла', fluid:'oil', target:'rocker', cap:5, max:4, b:()=>G(B(.18,.26,.1,m.yellow), C(.02,.04,m.black,'y',.05,.15,0))},
+  coolcan:{n:'Канистра антифриза', fluid:'coolant', target:'radiator', cap:6, max:5, b:()=>G(B(.18,.28,.12,m.green), C(.02,.04,m.white,'y',.05,.16,0))},
+  fuelcan:{n:'Канистра бензина', fluid:'fuel', target:'tank', cap:20, max:40, b:()=>G(B(.18,.34,.34,m.jerry), B(.04,.04,.18,m.jerry,0,.19,-.04), C(.025,.06,m.dark,'y',0,.2,.12))},
+};
+
+// ---------- посадочные места ----------
+const SL = (id,type,pos,req,bolts,need,label) => ({id,type,pos,req,bolts,need,label:label||T[type].n});
+const SLOTS = [
+  SL('mountL','mount',[.28,.42,1.26],[],2,'E','Опора двигателя (лев.)'),
+  SL('mountR','mount',[-.28,.42,1.26],[],2,'E','Опора двигателя (прав.)'),
+  SL('block','block',[0,.55,1.26],['mountL','mountR'],4,'E'),
+  SL('crank','crank',[0,.37,1.26],['block'],10,'E'),
+  ...PZ.map((z,i)=>SL('p'+(i+1),'piston',[0,.68,z],['crank'],2,'E','Поршень '+(i+1))),
+  SL('gasket','gasket',[0,.706,1.26],['p1','p2','p3','p4'],0,'E'),
+  SL('head','head',[0,.77,1.26],['gasket'],10,'E'),
+  SL('cam','cam',[.05,.85,1.26],['head'],6,'E'),
+  SL('rocker','rocker',[0,.865,1.26],['cam'],6,'E'),
+  SL('oilpan','oilpan',[0,.32,1.26],['crank','p1','p2','p3','p4'],12,'E'),
+  SL('tbelt','tbelt',[0,.58,1.535],['crank','cam'],0,'E'),
+  SL('intake','intake',[-.25,.76,1.26],['head'],4,'E'),
+  SL('carb','carb',[-.33,.84,1.26],['intake'],4,'E'),
+  SL('airf','airf',[-.33,.92,1.26],['carb'],1,null),
+  SL('exman','exman',[.25,.74,1.26],['head'],4,null),
+  SL('expipe','expipe',[.3,.3,-.2],['exman'],4,null),
+  SL('muffler','muffler',[.4,.2,-1.62],['expipe'],2,null),
+  SL('dist','dist',[-.12,.72,.95],['head'],1,'E'),
+  ...PZ.map((z,i)=>SL('plug'+(i+1),'plug',[.17,.87,z],['head'],1,'E','Свеча зажигания '+(i+1))),
+  SL('wires','wires',[.03,.92,1.15],['dist','plug1','plug2','plug3','plug4'],0,'E'),
+  SL('clutch','clutch',[0,.4,.97],['crank'],6,'D'),
+  SL('gearbox','gearbox',[0,.42,.74],['clutch'],6,'D'),
+  SL('starter','starter',[.19,.36,.9],['gearbox'],2,'E'),
+  SL('alt','alt',[-.27,.62,1.45],['block'],3,null),
+  SL('fanbelt','fanbelt',[-.12,.5,1.575],['alt','tbelt'],0,null),
+  SL('radiator','radiator',[0,.6,1.8],[],4,null),
+  SL('hoses','hoses',[0,.65,1.65],['radiator','head'],4,null),
+  SL('battery','battery',[.52,.62,1.6],[],2,'E'),
+  SL('wiring','wiring',[0,.8,.635],[],4,'E'),
+  SL('terminals','terminals',[.52,.72,1.6],['battery','wiring','starter'],2,'E'),
+  SL('tank','tank',[-.1,.25,-1.55],[],4,'E'),
+  SL('fpump','fpump',[-.25,.5,1.1],['block'],2,'E'),
+  SL('fline','fline',[-.25,.3,0],['tank','fpump','carb'],2,'E'),
+  SL('rack','rack',[0,.33,1.5],[],4,'S'),
+  SL('swheel','swheel',[.35,.98,.32],['rack'],1,'S'),
+  SL('seatL','seat',[.35,.5,-.25],[],4,null,'Сиденье водителя'),
+  SL('seatR','seat',[-.35,.5,-.25],[],4,null,'Сиденье пассажира'),
+  SL('strutL','strut',[.53,.58,1.26],[],3,'D','Передняя стойка (лев.)'),
+  SL('strutR','strut',[-.53,.58,1.26],[],3,'D','Передняя стойка (прав.)'),
+  SL('axle','axle',[0,.29,-1.15],[],6,'D'),
+  SL('shockL','shock',[.5,.5,-1.15],['axle'],2,'D','Задний амортизатор (лев.)'),
+  SL('shockR','shock',[-.5,.5,-1.15],['axle'],2,'D','Задний амортизатор (прав.)'),
+  SL('discL','disc',[.6,.29,1.26],['strutL'],2,'B','Передний тормоз (лев.)'),
+  SL('discR','disc',[-.6,.29,1.26],['strutR'],2,'B','Передний тормоз (прав.)'),
+  SL('drumL','drum',[.6,.29,-1.15],['axle','shockL'],2,'B','Задний тормоз (лев.)'),
+  SL('drumR','drum',[-.6,.29,-1.15],['axle','shockR'],2,'B','Задний тормоз (прав.)'),
+  SL('wFL','wheel',[.72,.29,1.26],['discL','rack'],4,'W','Колесо переднее левое'),
+  SL('wFR','wheel',[-.72,.29,1.26],['discR','rack'],4,'W','Колесо переднее правое'),
+  SL('wRL','wheel',[.72,.29,-1.15],['drumL'],4,'W','Колесо заднее левое'),
+  SL('wRR','wheel',[-.72,.29,-1.15],['drumR'],4,'W','Колесо заднее правое'),
+  SL('dshaft','dshaft',[0,.34,-.31],['gearbox','axle'],4,'D'),
+  SL('hood','hood',[0,.975,1.29],[],4,null),
+  SL('trunk','trunk',[0,.965,-1.62],[],4,null),
+  SL('doorL','doorL',[.81,.75,.05],[],4,null),
+  SL('doorR','doorR',[-.81,.75,.05],[],4,null),
+  SL('bumpF','bumper',[0,.42,2.0],[],4,null,'Передний бампер'),
+  SL('bumpR','bumper',[0,.42,-2.0],[],4,null,'Задний бампер'),
+  SL('hlL','hlight',[.52,.72,1.95],[],2,null,'Фара (лев.)'),
+  SL('hlR','hlight',[-.52,.72,1.95],[],2,null,'Фара (прав.)'),
+];
+const SLOT = Object.fromEntries(SLOTS.map(s=>[s.id,s]));
+const slotMap = Object.fromEntries(SLOTS.map(s=>[s.id,null]));
+const filled = id => !!slotMap[id];
+const isTight = p => p.tight >= p.slot.bolts*TPB;
+const tight = id => { const p = slotMap[id]; return !!p && isTight(p); };
+const ENG_IDS = SLOTS.filter(s=>s.need==='E').map(s=>s.id);
+const engineOK = () => ENG_IDS.every(tight);
+const dependents = id => SLOTS.filter(s=>s.req.includes(id) && slotMap[s.id]);
+
+// ---------- мир ----------
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(900,900), m.grass);
+ground.rotation.x = -Math.PI/2; ground.position.y = -0.01; ground.receiveShadow = true; scene.add(ground);
+// гараж
+const garage = new THREE.Group(); scene.add(garage);
+garage.add(B(10.4,.1,12.4,m.concrete,0,-.05,-1));
+garage.add(B(.2,3.3,12.2,m.wall,-5.1,1.65,-1), B(.2,3.3,12.2,m.wall,5.1,1.65,-1), B(10.4,3.3,.2,m.wall,0,1.65,-7.1));
+garage.add(B(10.6,.15,12.6,m.dark,0,3.35,-1));
+garage.add(B(.3,3.3,.3,m.wood,-5,1.65,5), B(.3,3.3,.3,m.wood,5,1.65,5), B(10.3,.3,.3,m.wood,0,3.15,5));
+for (const x of [-2.5, 2.5]) { const l = new THREE.PointLight(0xfff0d0, 22, 0, 2); l.position.set(x,3.0,-1); garage.add(l); garage.add(B(1.2,.05,.15,m.white,x,3.25,-1)); }
+const WALLS = [{x0:-5.3,x1:-4.9,z0:-7.3,z1:5.2},{x0:4.9,x1:5.3,z0:-7.3,z1:5.2},{x0:-5.3,x1:5.3,z0:-7.3,z1:-6.9}];
+// верстак + зарядка
+const bench = G(B(1.9,.06,.7,m.wood,0,.85,0), B(.06,.82,.06,m.wood,-.9,.41,-.3), B(.06,.82,.06,m.wood,.9,.41,-.3), B(.06,.82,.06,m.wood,-.9,.41,.3), B(.06,.82,.06,m.wood,.9,.41,.3), B(.3,.2,.22,m.dark,-.4,.98,0), B(.06,.04,.01,m.green,-.4,1.02,.115));
+bench.position.set(3.6,0,-6.4); scene.add(bench);
+const CHARGER = new V3(3.2,0,-6.4);
+// бочка с бензином
+const barrel = G(C(.3,.9,m.blue,'y',0,.45,0,.3,20), C(.31,.03,m.dark,'y',0,.9,0,.31,20), C(.31,.03,m.dark,'y',0,.3,0,.31,20));
+barrel.position.set(4.4,0,4.3); barrel.userData.station = 'fuel'; scene.add(barrel);
+
+// дорога
+const ROAD = [[0,4.5,0,22],[-100,22,100,22],[100,22,100,222],[100,222,-100,222],[-100,222,-100,22]];
+for (const [x0,z0,x1,z1] of ROAD) {
+  const len = Math.hypot(x1-x0,z1-z0), horiz = Math.abs(x1-x0) > Math.abs(z1-z0);
+  const r = B(horiz?len+7:7, .02, horiz?7:len+7, m.asphalt, (x0+x1)/2, .0, (z0+z1)/2); r.castShadow = false; scene.add(r);
+}
+{ const dashes = []; for (const [x0,z0,x1,z1] of ROAD) { const len = Math.hypot(x1-x0,z1-z0); for (let d=3; d<len; d+=7) dashes.push([x0+(x1-x0)*d/len, z0+(z1-z0)*d/len, Math.abs(x1-x0)>Math.abs(z1-z0)]); }
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(.15,.01,2.5), new THREE.MeshStandardMaterial({color:0xe8e0b0}), dashes.length); const o = new THREE.Object3D();
+  dashes.forEach(([x,z,h],i)=>{ o.position.set(x,.016,z); o.rotation.y = h?Math.PI/2:0; o.updateMatrix(); im.setMatrixAt(i,o.matrix); }); scene.add(im); }
+// деревья
+const TREES = [];
+{ let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  const segDist = (x,z,[x0,z0,x1,z1]) => { const dx=x1-x0, dz=z1-z0; const t = Math.max(0,Math.min(1,((x-x0)*dx+(z-z0)*dz)/(dx*dx+dz*dz))); return Math.hypot(x-x0-dx*t, z-z0-dz*t); };
+  while (TREES.length < 320) { const x = rnd()*560-280, z = rnd()*560-220;
+    if (x>-14 && x<14 && z>-16 && z<14) continue; if (ROAD.some(s=>segDist(x,z,s)<9)) continue; TREES.push([x,z,.8+rnd()*.7]); }
+  const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(.18,.25,2,7), m.wood, TREES.length);
+  const crown = new THREE.InstancedMesh(new THREE.ConeGeometry(1.6,5,8), M(0x2d5a2d,.9,0), TREES.length);
+  trunk.castShadow = crown.castShadow = true; const o = new THREE.Object3D();
+  TREES.forEach(([x,z,s],i)=>{ o.position.set(x,s,z); o.scale.set(s,s,s); o.updateMatrix(); trunk.setMatrixAt(i,o.matrix); o.position.set(x,s*4,z); o.updateMatrix(); crown.setMatrixAt(i,o.matrix); });
+  scene.add(trunk, crown); }
+
+// ---------- кузов ----------
+const carRoot = new THREE.Group(); carRoot.position.set(0,0,-1); scene.add(carRoot);
+const shell = new THREE.Group(); carRoot.add(shell);
+for (const s of [1,-1]) {
+  const x = .78*s;
+  shell.add(B(.06,.34,1.34,m.body,x,.78,1.28), B(.06,.31,.34,m.body,x,.455,.78), B(.06,.31,.39,m.body,x,.455,1.755)); // переднее крыло
+  shell.add(B(.06,.34,1.45,m.body,x,.78,-1.225), B(.06,.31,.34,m.body,x,.455,-.67), B(.06,.31,.49,m.body,x,.455,-1.705)); // заднее крыло
+  shell.add(B(.06,.22,1.1,m.body,x,.44,.05)); // порог
+  shell.add(beam([.74*s,.96,.62],[.72*s,1.36,.05],.06,.06,m.body), beam([.77*s,.96,-.5],[.75*s,1.36,-.5],.06,.06,m.body), beam([.75*s,1.36,-.95],[.76*s,.97,-1.4],.1,.06,m.body));
+  shell.add(B(.02,.33,.42,m.glass,.785*s,1.13,-.72));
+  shell.add(B(.03,.3,.9,m.dark,.665*s,.75,1.3)); // брызговик моторного отсека
+  shell.add(B(.25,.1,.03,m.tail,.55*s,.8,-1.97));
+  shell.add(B(.45,.04,2.55,m.dark,.355*s,.37,-.67)); // пол
+  shell.add(B(.02,.15,1.2,m.dark,.14*s,.43,0));
+}
+shell.add(B(1.5,.6,.04,m.body,0,.66,.6), B(1.44,.16,.25,m.dark,0,.88,.45), B(1.5,.06,.08,m.body,0,.92,1.92), B(1.5,.16,.05,m.body,0,.38,1.93), B(.7,.24,.02,m.black,0,.63,1.95));
+shell.add(B(1.5,.58,.05,m.body,0,.64,-1.94), B(1.46,.04,1.0,m.body,0,1.37,-.45), B(.28,.04,1.2,m.dark,0,.5,0));
+shell.add(beam([0,.96,.62],[0,1.36,.05],1.42,.01,m.glass), beam([0,1.36,-.95],[0,.97,-1.35],1.42,.01,m.glass));
+shell.add(B(1.2,.12,.45,m.fabric,0,.47,-.95), B(1.2,.45,.1,m.fabric,0,.72,-1.2));
+shell.add(C(.03,.012,m.white,'z',.35,.93,.58), C(.03,.012,m.white,'z',.25,.93,.58)); // приборы
+// подставки
+for (const [x,z] of [[.45,.9],[-.45,.9],[.45,-1.1],[-.45,-1.1]]) { const st = G(C(.09,.3,m.red,'y',0,.15,0,.13,8), B(.1,.04,.1,m.dark,0,.32,0)); st.position.set(x,0,z-1); scene.add(st); }
+
+// ---------- детали ----------
+const parts = [];
+function makePart(type) {
+  const def = T[type]; const mesh = def.b();
+  mesh.rotation.order = 'YXZ';
+  mesh.traverse(o => { if (o.isMesh) o.userData.partMesh = true; });
+  const p = {type, def, mesh, slot:null, tight:0, vy:0, amount:def.fluid?def.cap:0};
+  mesh.userData.part = p;
+  mesh.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(mesh);
+  p.rest = -bb.min.y + .002; p.size = bb.getSize(new V3());
+  scene.add(mesh); parts.push(p); return p;
+}
+SLOTS.forEach(s => makePart(s.type));
+const cans = [makePart('oilcan'), makePart('coolcan'), makePart('fuelcan'), makePart('fuelcan')];
+// раскладка по гаражу
+{ let seed = 42; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+  const list = parts.filter(p=>!p.def.fluid).map(p=>[rnd(),p]).sort((a,b)=>a[0]-b[0]).map(a=>a[1]);
+  const strips = [{x0:-4.7,x1:-2.0,z0:-6.7,z1:4.6},{x0:2.0,x1:4.7,z0:-5.6,z1:3.6},{x0:-1.8,x1:1.8,z0:-6.7,z1:-3.3},{x0:-4.6,x1:4.6,z0:5.6,z1:9}];
+  let si = 0, cx = strips[0].x0, cz = strips[0].z0, rowD = 0;
+  for (const p of list) {
+    const w = p.size.x + .15, d = p.size.z + .15;
+    for (;;) { const s = strips[si];
+      if (cx + w > s.x1) { cx = s.x0; cz += rowD; rowD = 0; }
+      if (cz + d > s.z1 && si < strips.length-1) { si++; cx = strips[si].x0; cz = strips[si].z0; rowD = 0; continue; }
+      break; }
+    p.mesh.position.set(cx + w/2, p.rest, cz + d/2); cx += w; rowD = Math.max(rowD, d);
+  }
+  cans.forEach((c,i)=>c.mesh.position.set(2.3+i*.45, c.rest, 4.3));
+}
+
+function attach(p, s) {
+  carRoot.add(p.mesh); p.mesh.position.set(...s.pos); p.mesh.rotation.set(0,0,0);
+  p.slot = s; p.tight = 0; slotMap[s.id] = p;
+}
+const _v = new V3();
+function detachToWorld(p) {
+  p.mesh.getWorldPosition(_v); const s = p.slot; slotMap[s.id] = null; p.slot = null; p.tight = 0;
+  scene.add(p.mesh); p.mesh.position.copy(_v); p.mesh.rotation.set(0, carRoot.rotation.y, 0); p.vy = 0;
+  if (s.id === 'oilpan' && eng.oil > 0) { eng.oil = 0; msg('Масло вылилось на пол'); }
+  if (s.id === 'radiator') eng.coolant = 0;
+  if (s.id === 'crank' && eng.seized) { eng.seized = false; eng.wear = 0; msg('Коленвал снят, заклинивший узел перебран'); }
+}
+
+// ---------- состояние ----------
+const eng = {ign:false, running:false, cranking:false, crankT:0, rpm:0, oil:0, coolant:0, fuel:0, battery:60, temp:15, wear:0, seized:false};
+const drive = {v:0, steer:0, gear:0, spin:0};
+const GEARS = {'-1':-3.5, 0:0, 1:3.6, 2:2.1, 3:1.4, 4:1.0}, FINAL = 3.9, WR = .29, MASS = 950;
+const torque = rpm => Math.max(40, 115 - Math.pow((rpm-3500)/3000,2)*55);
+const player = {pos:new V3(0,0,4), yaw:0, pitch:-.15, eye:1.65, crouch:false, inCar:false, lookYaw:Math.PI};
+let held = null, aim = null, aimStation = null, ghostSlot = null, locked = false, mouseL = false;
+const keys = {};
+
+// ---------- сохранение ----------
+function save() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      parts: parts.map(p => ({s:p.slot?p.slot.id:null, t:p.tight, a:p.amount, x:+p.mesh.position.x.toFixed(3), y:+p.mesh.position.y.toFixed(3), z:+p.mesh.position.z.toFixed(3), r:+p.mesh.rotation.y.toFixed(3)})),
+      car: {x:carRoot.position.x, z:carRoot.position.z, yaw:carRoot.rotation.y},
+      eng: {oil:eng.oil, coolant:eng.coolant, fuel:eng.fuel, battery:eng.battery, seized:eng.seized, wear:eng.wear, temp:eng.temp},
+      pl: {x:player.pos.x, z:player.pos.z, yaw:player.yaw},
+    }));
+  } catch (e) {}
+}
+function load() {
+  let d; try { d = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return; }
+  if (!d || !d.parts || d.parts.length !== parts.length) return;
+  carRoot.position.set(d.car.x, 0, d.car.z); carRoot.rotation.y = d.car.yaw;
+  d.parts.forEach((q,i) => { const p = parts[i]; p.amount = q.a || 0;
+    if (q.s && SLOT[q.s] && !slotMap[q.s]) { attach(p, SLOT[q.s]); p.tight = q.t; }
+    else { p.mesh.position.set(q.x, q.y, q.z); p.mesh.rotation.set(0, q.r, 0); } });
+  Object.assign(eng, d.eng);
+  if (d.pl) { player.pos.set(d.pl.x, 0, d.pl.z); player.yaw = d.pl.yaw; }
+}
+load();
+setInterval(() => { if (locked) save(); }, 5000);
+addEventListener('pagehide', save);
+
+// ---------- звук ----------
+let AC = null; const snd = {};
+function initAudio() {
+  if (AC) { AC.resume(); return; }
+  AC = new (window.AudioContext || window.webkitAudioContext)();
+  const master = AC.createGain(); master.gain.value = .5; master.connect(AC.destination); snd.master = master;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600; f.Q.value = 2;
+  const g = AC.createGain(); g.gain.value = 0; f.connect(g); g.connect(master);
+  const o1 = AC.createOscillator(); o1.type = 'sawtooth'; const o2 = AC.createOscillator(); o2.type = 'square';
+  const g2 = AC.createGain(); g2.gain.value = .5; o2.connect(g2); g2.connect(f); o1.connect(f); o1.start(); o2.start();
+  Object.assign(snd, {ef:f, eg:g, o1, o2});
+  const so = AC.createOscillator(); so.type = 'sawtooth'; so.frequency.value = 85; const sg = AC.createGain(); sg.gain.value = 0;
+  const sf = AC.createBiquadFilter(); sf.type = 'lowpass'; sf.frequency.value = 900;
+  so.connect(sf); sf.connect(sg); sg.connect(master); so.start(); Object.assign(snd, {sg});
+  const buf = AC.createBuffer(1, AC.sampleRate*.08, AC.sampleRate); const ch = buf.getChannelData(0);
+  for (let i=0;i<ch.length;i++) ch[i] = (Math.random()*2-1) * Math.pow(1-i/ch.length, 6);
+  snd.noise = buf;
+}
+function click(vol=.3, freq=2500) {
+  if (!AC) return; const s = AC.createBufferSource(); s.buffer = snd.noise;
+  const f = AC.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 3;
+  const g = AC.createGain(); g.gain.value = vol; s.connect(f); f.connect(g); g.connect(snd.master); s.start();
+}
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+let msgTimer = 0;
+function msg(t, sec=3) { $('msg').textContent = t; $('msg').style.opacity = 1; msgTimer = sec; }
+$('bPlay').onclick = () => { initAudio(); canvas.requestPointerLock(); };
+$('bNew').onclick = () => { if (confirm('Начать заново? Весь прогресс сборки будет удалён.')) { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} removeEventListener('pagehide', save); location.reload(); } };
+canvas.addEventListener('click', () => { if (!locked) { initAudio(); canvas.requestPointerLock(); } });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; $('start').style.display = locked ? 'none' : 'flex'; if (!locked) { save(); for (const k in keys) keys[k] = false; mouseL = false; } });
+document.addEventListener('mousemove', e => {
+  if (!locked) return;
+  if (player.inCar) { player.lookYaw -= e.movementX*.0022; player.lookYaw = Math.max(Math.PI-2, Math.min(Math.PI+2, player.lookYaw)); }
+  else player.yaw -= e.movementX*.0022;
+  player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - e.movementY*.0022));
+});
+document.addEventListener('mousedown', e => { if (!locked) return; if (e.button === 0) { mouseL = true; leftClick(); } });
+document.addEventListener('mouseup', e => { if (e.button === 0) mouseL = false; });
+let lastWheel = 0;
+document.addEventListener('wheel', e => {
+  if (!locked || player.inCar || !aim || !aim.slot) return;
+  const now = performance.now(); if (now - lastWheel < 40) return; lastWheel = now;
+  const p = aim, max = p.slot.bolts*TPB; if (!max) return;
+  const before = p.tight; p.tight = Math.max(0, Math.min(max, p.tight + (e.deltaY < 0 ? 1 : -1)));
+  if (p.tight !== before) { const boltDone = p.tight % TPB === 0; click(boltDone ? .45 : .2, boltDone ? 1400 : 3200); }
+}, {passive:true});
+addEventListener('keydown', e => {
+  if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
+  if (!locked) return;
+  if (e.repeat) { keys[e.code] = true; return; }
+  keys[e.code] = true;
+  if (e.code === 'Tab') { const l = $('list'); l.style.display = l.style.display === 'block' ? 'none' : 'block'; renderList(); }
+  if (e.code === 'KeyF') toggleCar();
+  if (player.inCar) {
+    if (e.code === 'KeyI') { eng.ign = !eng.ign; click(.3,1800); }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { drive.gear = Math.min(4, drive.gear+1); click(.25,700); }
+    if (e.code === 'KeyZ') { drive.gear = Math.max(-1, drive.gear-1); click(.25,700); }
+  } else {
+    if (e.code === 'KeyE') pressE();
+    if (e.code === 'KeyC') player.crouch = !player.crouch;
+  }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+function pressE() {
+  if (held) { held.vy = 0; held = null; ghostSlot = null; hideGhost(); return; }
+  if (!aim) return;
+  if (aim.slot) {
+    if (aim.tight > 0) { msg('Сначала открутите болты (колесо мыши вниз)'); return; }
+    const dep = dependents(aim.slot.id);
+    if (dep.length) { msg('Мешает: ' + dep.slice(0,3).map(s=>s.label).join(', ')); return; }
+    detachToWorld(aim); click(.4,600);
+  }
+  held = aim;
+}
+function leftClick() {
+  if (held && !held.def.fluid && ghostSlot) { attach(held, ghostSlot); click(.5,900); held = null; ghostSlot = null; hideGhost(); }
+}
+function toggleCar() {
+  if (player.inCar) {
+    player.inCar = false; const p = carRoot.localToWorld(new V3(1.35,0,.05)); player.pos.set(p.x,0,p.z); player.yaw = carRoot.rotation.y + Math.PI/2; return;
+  }
+  const door = carRoot.localToWorld(new V3(1.1,0,.05)); door.y = 0;
+  if (door.distanceTo(player.pos) < 1.6) {
+    if (held) { held.vy = 0; held = null; hideGhost(); }
+    player.inCar = true; player.lookYaw = Math.PI; player.pitch = -.1; player.crouch = false;
+  }
+}
+
+// ghost
+const ghostMat = new THREE.MeshBasicMaterial({color:0x44ff77, transparent:true, opacity:.4, depthWrite:false});
+const ghosts = {}; let ghostShown = null;
+function getGhost(type) { if (!ghosts[type]) { const g = T[type].b(); g.traverse(o => { if (o.isMesh) { o.material = ghostMat; o.castShadow = false; } }); ghosts[type] = g; } return ghosts[type]; }
+function hideGhost() { if (ghostShown) { ghostShown.removeFromParent(); ghostShown = null; } }
+
+// ---------- список ----------
+function renderList() {
+  const l = $('list'); if (l.style.display !== 'block') return;
+  const done = SLOTS.filter(s=>tight(s.id)).length;
+  let h = `<h3>Kaarna GT — затянуто узлов ${done} / ${SLOTS.length} · масло ${eng.oil.toFixed(1)} л · антифриз ${eng.coolant.toFixed(1)} л · бензин ${eng.fuel.toFixed(1)} л${eng.seized?' · <span class="st1">ДВИГАТЕЛЬ ЗАКЛИНИЛО</span>':''}</h3>`;
+  for (const s of SLOTS) { const p = slotMap[s.id];
+    const st = !p ? 0 : isTight(p) ? 2 : 1;
+    const txt = !p ? 'нет' : st === 2 ? 'затянуто' : `болты ${Math.floor(p.tight/TPB)}/${s.bolts}`;
+    h += `<div class="st${st}">${st===2?'✔':st===1?'◐':'○'} ${s.label} — ${txt}</div>`; }
+  l.innerHTML = h;
+}
+setInterval(renderList, 500);
+
+// ---------- обновление ----------
+const ray = new THREE.Raycaster(); ray.far = 2.3;
+const camDir = new V3();
+function updatePlayer(dt) {
+  if (player.inCar) {
+    const seat = new V3(.35, filled('seatL') ? 1.12 : .92, -.28);
+    camera.position.copy(carRoot.localToWorld(seat));
+    camera.rotation.set(player.pitch, carRoot.rotation.y + player.lookYaw, 0);
+    player.pos.set(camera.position.x, 0, camera.position.z);
+    return;
+  }
+  const sp = (keys.ShiftLeft || keys.ShiftRight) && !player.crouch ? 6 : player.crouch ? 1.6 : 3.4;
+  const f = (keys.KeyW?1:0) - (keys.KeyS?1:0), r = (keys.KeyD?1:0) - (keys.KeyA?1:0);
+  const sy = Math.sin(player.yaw), cy = Math.cos(player.yaw);
+  let mx = -sy*f + cy*r, mz = -cy*f - sy*r; const ml = Math.hypot(mx,mz);
+  if (ml > 0) { player.pos.x += mx/ml*sp*dt; player.pos.z += mz/ml*sp*dt; }
+  // стены
+  for (const w of WALLS) { const P = player.pos, rr = .3;
+    if (P.x > w.x0-rr && P.x < w.x1+rr && P.z > w.z0-rr && P.z < w.z1+rr) {
+      const dx1 = P.x-(w.x0-rr), dx2 = (w.x1+rr)-P.x, dz1 = P.z-(w.z0-rr), dz2 = (w.z1+rr)-P.z, mn = Math.min(dx1,dx2,dz1,dz2);
+      if (mn===dx1) P.x = w.x0-rr; else if (mn===dx2) P.x = w.x1+rr; else if (mn===dz1) P.z = w.z0-rr; else P.z = w.z1+rr; } }
+  // машина
+  const lp = carRoot.worldToLocal(player.pos.clone()); const hx = .82+.25, hz = 2.02+.25;
+  if (Math.abs(lp.x) < hx && Math.abs(lp.z) < hz) { if (hx-Math.abs(lp.x) < hz-Math.abs(lp.z)) lp.x = Math.sign(lp.x)*hx; else lp.z = Math.sign(lp.z)*hz; lp.y = 0; player.pos.copy(carRoot.localToWorld(lp)); player.pos.y = 0; }
+  player.eye += ((player.crouch ? .85 : 1.65) - player.eye) * Math.min(1, dt*10);
+  camera.position.set(player.pos.x, player.eye, player.pos.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+}
+
+function updateHeldAndAim() {
+  camera.getWorldDirection(camDir);
+  aim = null; aimStation = null;
+  if (player.inCar) { hideGhost(); return; }
+  if (held) {
+    held.mesh.position.copy(camera.position).addScaledVector(camDir, .9); held.mesh.position.y -= .08;
+    held.mesh.rotation.set(0, carRoot.rotation.y, 0);
+    ghostSlot = null;
+    if (!held.def.fluid) {
+      let best = .45;
+      for (const s of SLOTS) { if (s.type !== held.type || slotMap[s.id] || !s.req.every(filled)) continue;
+        const w = carRoot.localToWorld(new V3(...s.pos)); const d = w.distanceTo(held.mesh.position); if (d < best) { best = d; ghostSlot = s; } }
+    }
+    if (ghostSlot) { const g = getGhost(held.type); if (ghostShown !== g) { hideGhost(); ghostShown = g; carRoot.add(g); } g.position.set(...ghostSlot.pos); }
+    else hideGhost();
+  } else hideGhost();
+  ray.set(camera.position, camDir);
+  const objs = parts.filter(p => p !== held).map(p => p.mesh); objs.push(barrel);
+  const hit = ray.intersectObjects(objs, true)[0];
+  if (hit) { let o = hit.object; while (o) { if (o.userData.part) { aim = o.userData.part; break; } if (o.userData.station) { aimStation = o.userData.station; break; } o = o.parent; } }
+  // заливка
+  if (held && held.def.fluid && mouseL) {
+    const d = held.def, dt = 1/60;
+    if (aimStation === 'fuel' && d.fluid === 'fuel') { held.amount = Math.min(d.cap, held.amount + 4*dt); }
+    else if (aim && aim.slot && aim.slot.id === d.target && held.amount > 0) {
+      const rate = d.fluid === 'fuel' ? 2 : .5, amt = Math.min(rate*dt, held.amount, d.max - eng[d.fluid]);
+      if (amt > 0) { held.amount -= amt; eng[d.fluid] += amt; }
+    }
+  }
+}
+
+function infoText() {
+  if (player.inCar) return '';
+  let t = '';
+  if (held) {
+    t = `В руках: ${held.def.n}`;
+    if (held.def.fluid) t += ` (${held.amount.toFixed(1)} / ${held.def.cap} л) — держите ЛКМ, чтобы лить`;
+    else if (ghostSlot) t += `\nЛКМ — установить: ${ghostSlot.label}`;
+    t += '\nE — положить';
+  }
+  if (aimStation === 'fuel') t += (t?'\n':'') + 'Бочка с бензином' + (held && held.def.fluid === 'fuel' ? ' — ЛКМ: наполнить канистру' : '');
+  if (aim) {
+    const p = aim; let s = p.slot ? p.slot.label : p.def.n;
+    if (p.slot) { s += p.slot.bolts ? (isTight(p) ? ' — затянуто ✔' : ` — болты ${Math.floor(p.tight/TPB)}/${p.slot.bolts}`) : '';
+      if (p.slot.id === 'rocker') s += ` · масло ${eng.oil.toFixed(1)}/4 л`;
+      if (p.slot.id === 'radiator') s += ` · антифриз ${eng.coolant.toFixed(1)}/5 л`;
+      if (p.slot.id === 'tank') s += ` · бензин ${eng.fuel.toFixed(1)}/40 л`;
+      if (p.slot.id === 'battery') s += ` · заряд ${eng.battery.toFixed(0)}%`;
+      if (!held) s += p.tight > 0 ? '\nколесо мыши — болты' : '\nколесо — болты · E — снять';
+    } else { if (p.def.fluid) s += ` (${p.amount.toFixed(1)} л)`; if (p.type === 'battery') s += ` · заряд ${eng.battery.toFixed(0)}%`; if (!held) s += '\nE — взять'; }
+    t += (t?'\n\n':'') + s;
+  }
+  const door = carRoot.localToWorld(new V3(1.1,0,.05)); door.y = 0;
+  if (!held && door.distanceTo(player.pos) < 1.6) t += (t?'\n':'') + 'F — сесть за руль';
+  return t;
+}
+
+let time = 0, crankPrev = false, warnT = 0;
+function updateCar(dt) {
+  const inC = player.inCar;
+  const thr = inC && keys.KeyW ? 1 : 0, brk = inC && keys.KeyS ? 1 : 0, hb = inC && keys.Space ? 1 : 0;
+  const stIn = inC ? (keys.KeyA?1:0) - (keys.KeyD?1:0) : 0;
+  const power = tight('battery') && tight('terminals') && filled('wiring') && eng.battery > 3;
+  const ignOn = eng.ign && power;
+  // стартер
+  const wantCrank = inC && keys.KeyQ && ignOn && !eng.running;
+  if (wantCrank && !crankPrev && (!tight('starter') || eng.seized)) { click(.6,350); if (eng.seized) msg('Стартер щёлкает, двигатель не проворачивается...'); }
+  crankPrev = wantCrank;
+  eng.cranking = wantCrank && tight('starter') && !eng.seized && eng.battery > 8;
+  if (eng.cranking) {
+    eng.battery -= 1.2*dt; eng.crankT += dt; eng.rpm = 260 + Math.sin(time*35)*40;
+    if (eng.crankT > 1.1 && engineOK() && eng.fuel > .05) { eng.running = true; eng.rpm = 1300; msg('Двигатель завёлся!'); }
+  } else eng.crankT = 0;
+  if (eng.running && (!ignOn || !engineOK() || eng.fuel <= 0 || eng.seized)) { eng.running = false; if (eng.fuel <= 0) msg('Кончился бензин'); }
+
+  const driveOK = filled('clutch') && filled('gearbox') && filled('dshaft') && filled('axle');
+  const allWheels = ['wFL','wFR','wRL','wRR'].every(filled);
+  const gr = GEARS[drive.gear];
+  let F = 0;
+  if (eng.running) {
+    if (drive.gear !== 0 && driveOK) {
+      const wr = Math.abs(drive.v/WR*gr*FINAL)*9.549;
+      const k = Math.abs(gr)*FINAL/WR*.6;
+      if (wr < 1000) { const tgt = 900 + thr*2400; eng.rpm += (tgt-eng.rpm)*Math.min(1,dt*5); F = torque(eng.rpm)*thr*k*Math.sign(gr); }
+      else { eng.rpm = wr; if (thr) F = eng.rpm > 6400 ? 0 : torque(eng.rpm)*k*Math.sign(gr); else F = -Math.sign(drive.v)*eng.rpm*.006*k; }
+    } else { const tgt = 900 + thr*5600; eng.rpm += (tgt-eng.rpm)*Math.min(1,dt*6); }
+    eng.rpm = Math.min(eng.rpm, 6600);
+    eng.fuel = Math.max(0, eng.fuel - .0015*(eng.rpm/1000)*(.3+thr)*dt);
+  } else if (!eng.cranking) {
+    eng.rpm = Math.max(0, eng.rpm - eng.rpm*dt*3 - 60*dt);
+    if (drive.gear !== 0 && driveOK) drive.v *= Math.exp(-dt*2.5);
+  }
+  if (!allWheels) drive.v = 0;
+  else {
+    const bf = (filled('discL')+filled('discR'))*.35 + (filled('drumL')+filled('drumR'))*.15;
+    drive.v += (F - .45*drive.v*Math.abs(drive.v) - 130*Math.sign(drive.v))/MASS*dt;
+    const dv = (brk*7500*bf + hb*3500*(filled('drumL')+filled('drumR'))/2)/MASS*dt + (F===0?.15*dt:0);
+    if (Math.abs(drive.v) <= dv) drive.v = 0; else drive.v -= Math.sign(drive.v)*dv;
+  }
+  // руль
+  const steerOK = filled('rack') && filled('swheel');
+  const tgtSteer = steerOK ? stIn*.55/(1+Math.abs(drive.v)/14) : drive.steer;
+  drive.steer += Math.max(-2.5*dt, Math.min(2.5*dt, tgtSteer - drive.steer));
+  // движение и столкновения
+  if (drive.v !== 0) {
+    const px = carRoot.position.x, pz = carRoot.position.z, pyaw = carRoot.rotation.y;
+    carRoot.rotation.y += drive.v*Math.tan(drive.steer)/2.4*dt;
+    const y = carRoot.rotation.y;
+    carRoot.position.x += Math.sin(y)*drive.v*dt; carRoot.position.z += Math.cos(y)*drive.v*dt;
+    carRoot.updateMatrixWorld(true);
+    let hit = false;
+    for (const [lx,lz] of [[.8,1.98],[-.8,1.98],[.8,-1.98],[-.8,-1.98],[.8,0],[-.8,0],[0,2],[0,-2]]) {
+      const w = carRoot.localToWorld(new V3(lx,0,lz));
+      if (WALLS.some(a => w.x>a.x0 && w.x<a.x1 && w.z>a.z0 && w.z<a.z1)) { hit = true; break; }
+      if (TREES.some(([tx,tz,s]) => Math.abs(tx-w.x)<1 && Math.abs(tz-w.z)<1 && Math.hypot(tx-w.x,tz-w.z) < .3*s)) { hit = true; break; }
+    }
+    if (hit) { if (Math.abs(drive.v) > 6) { msg('БАМ!'); click(1,200); } carRoot.position.x = px; carRoot.position.z = pz; carRoot.rotation.y = pyaw; drive.v *= -.25; }
+  }
+  // колёса визуально
+  drive.spin += drive.v/WR*dt;
+  for (const id of ['wFL','wFR','wRL','wRR','discL','discR','drumL','drumR']) { const p = slotMap[id]; if (!p) continue;
+    p.mesh.rotation.x = drive.spin; if (id[1]==='F' || id.startsWith('disc')) p.mesh.rotation.y = drive.steer; }
+  const sw = slotMap.swheel; if (sw) sw.mesh.children[0].rotation.z = -drive.steer*3;
+  // вибрация кузова
+  shell.position.y = eng.running ? Math.sin(time*eng.rpm/10)*.0015 : eng.cranking ? Math.sin(time*50)*.003 : 0;
+  // плохо затянутые детали отваливаются на ходу
+  if (Math.abs(drive.v) > 7) {
+    for (const s of SLOTS) { const p = slotMap[s.id]; if (!p || !s.bolts) continue;
+      let loose = !isTight(p);
+      if (s.need === 'W') { const chain = s.req.filter(id=>id!=='rack'); loose = loose || chain.some(id=>!tight(id)) || chain.some(id=>SLOT[id].req.some(r=>!tight(r))); }
+      if (!loose || dependents(s.id).length) continue;
+      if (Math.random() < dt*(s.need==='W' ? .18 : .03)) {
+        detachToWorld(p); p.vy = 1; click(1,150);
+        msg(s.need === 'W' ? 'Колесо отвалилось!' : `Что-то отвалилось: ${s.label}`);
+        if (s.need === 'W') drive.v *= .2;
+      } }
+  }
+  // жидкости и износ
+  if (!filled('oilpan')) eng.oil = 0; else if (!tight('oilpan') && eng.oil > 0) eng.oil = Math.max(0, eng.oil - .06*dt);
+  if (!filled('radiator')) eng.coolant = 0;
+  else if ((!tight('radiator') || !tight('hoses')) && eng.coolant > 0) eng.coolant = Math.max(0, eng.coolant - (filled('hoses') ? .08 : .8)*dt);
+  if (!filled('tank')) eng.fuel = 0; else if (!tight('tank') && eng.fuel > 0) eng.fuel = Math.max(0, eng.fuel - .05*dt);
+  const coolOK = eng.coolant >= 3 && filled('hoses') && tight('radiator');
+  if (eng.running) {
+    if (coolOK) eng.temp += ((82 + eng.rpm/6000*12) - eng.temp)*Math.min(1, dt*.08);
+    else eng.temp += (.5 + eng.rpm/6000*2.2 + thr*.6)*dt;
+    if (eng.oil < 1) eng.wear += dt*(5 + eng.rpm/1000*3);
+    if (eng.temp > 110 && (warnT -= dt) < 0) { msg('Двигатель перегревается!'); warnT = 4; }
+    if (eng.oil < 1 && (warnT -= dt) < 0) { msg('Горит лампа давления масла!'); warnT = 4; }
+    if (eng.temp > 128 || eng.wear >= 100) { eng.seized = true; eng.running = false; msg('Двигатель заклинило! Переберите его: снимите коленвал', 6); click(1,120); }
+    if (tight('alt') && filled('fanbelt')) eng.battery = Math.min(100, eng.battery + .6*dt);
+  } else eng.temp += (15 - eng.temp)*Math.min(1, dt*.01);
+  if (ignOn && !eng.running) eng.battery = Math.max(0, eng.battery - .03*dt);
+  const bat = slotMap.battery ? null : parts.find(p=>p.type==='battery');
+  if (bat && bat !== held &&bat.mesh.position.distanceTo(CHARGER) < 1.6) eng.battery = Math.min(100, eng.battery + 1.5*dt);
+  eng.battery = Math.max(0, eng.battery);
+}
+
+function updateLoose(dt) {
+  for (const p of parts) { if (p.slot || p === held) continue; const ps = p.mesh.position;
+    if (ps.y > p.rest || p.vy) { p.vy -= 9.8*dt; ps.y += p.vy*dt; if (ps.y <= p.rest) { ps.y = p.rest; if (p.vy < -2.5) click(.25,500); p.vy = 0; } } }
+}
+
+function updateAudio() {
+  if (!AC) return; const t = AC.currentTime;
+  const run = eng.running, f = Math.max(eng.rpm, 1)/60*2;
+  snd.o1.frequency.setTargetAtTime(f*2, t, .03); snd.o2.frequency.setTargetAtTime(f, t, .03);
+  const loud = filled('muffler') ? 1 : filled('expipe') ? 1.6 : 2.4;
+  snd.eg.gain.setTargetAtTime(run ? (.07 + (keys.KeyW && player.inCar ? .12 : 0))*Math.min(loud,1.8) : 0, t, .05);
+  snd.ef.frequency.setTargetAtTime(250 + eng.rpm/6 * loud, t, .05);
+  snd.sg.gain.setTargetAtTime(eng.cranking ? .12*(.5 + .5*Math.sin(time*2*Math.PI*9)) : 0, t, .01);
+}
+
+function updateHUD(dt) {
+  $('info').textContent = infoText();
+  $('cross').style.background = ghostSlot ? '#4f8' : aim ? '#fd6' : 'rgba(255,255,255,.85)';
+  if (msgTimer > 0) { msgTimer -= dt; if (msgTimer <= 0) $('msg').style.opacity = 0; }
+  $('dash').style.display = player.inCar ? 'block' : 'none';
+  if (player.inCar) {
+    const pw = tight('battery') && tight('terminals') && filled('wiring');
+    $('dSpd').textContent = Math.abs(drive.v*3.6).toFixed(0);
+    $('dGear').textContent = drive.gear === -1 ? 'R' : drive.gear === 0 ? 'N' : drive.gear;
+    $('dRpm').textContent = (Math.round(eng.rpm/50)*50).toFixed(0);
+    $('dTmp').textContent = eng.temp.toFixed(0);
+    $('dFuel').textContent = eng.fuel.toFixed(1);
+    $('dBat').textContent = eng.battery.toFixed(0);
+    const on = eng.ign && pw;
+    $('lIgn').className = on ? 'ok' : ''; $('lRun').className = eng.running ? 'ok' : '';
+    $('lOil').className = on && (eng.oil < 1 || !eng.running) ? 'on' : '';
+    $('lBat').className = on && (!eng.running || eng.battery < 20) ? 'on' : '';
+    $('lTmp').className = on && eng.temp > 108 ? 'on' : '';
+  }
+}
+
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(.05, (now-last)/1000); last = now;
+  if (locked) {
+    time += dt;
+    updateCar(dt);
+    carRoot.updateMatrixWorld(true);
+    updatePlayer(dt);
+    updateHeldAndAim();
+    updateLoose(dt);
+    updateAudio();
+    updateHUD(dt);
+  } else { updatePlayer(0); if (AC) { snd.eg.gain.value = 0; snd.sg.gain.value = 0; } }
+  sun.position.set(player.pos.x + 40, 80, player.pos.z + 30); sun.target.position.set(player.pos.x, 0, player.pos.z);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
