@@ -139,9 +139,12 @@ type Game struct {
 	peds               []*Ped      // пешеходы на тротуарах
 	bench              *benchState // работа у тисков (камера у верстака, курсор — инструмент)
 	net                *Net        // сетевая игра с другом
-	netInputOn         bool        // ввод адреса друга
-	netInput           string
-	netLastAddr        string
+	netLastAddr        string      // последний адрес, по которому подключались (servers.go)
+	chat               []chatLine  // чат сетевой игры (chat.go)
+	chatOn, chatFresh  bool
+	chatInput          string
+	chatClock          float64
+	chatHinted         bool
 	netShowedHelp      bool
 	grinderSpin        float64 // угол круга болгарки в руках
 	grinderRPM         float64
@@ -161,11 +164,14 @@ type Game struct {
 	prompt             *textPrompt // ввод текста (описание аккаунта, ник, сумма взятки)
 	plungeT            float64     // через сколько секунд машина трафика может съехать в реку (plunge.go)
 	plungeSet          bool
-	plungeTry          float64    // таймер истёк: пробовать не каждый кадр (проверка пути до воды не бесплатная)
-	washAim            *washHit   // губка наведена на свою машину (sponge.go)
-	washT, washRub     float64    // звук мытья; фаза движения руки
-	foam               []foamBlob // мыльная пена на кузове
-	worldsUI           worldsUI   // экран миров (worlds.go)
+	plungeTry          float64     // таймер истёк: пробовать не каждый кадр (проверка пути до воды не бесплатная)
+	washAim            *washHit    // губка наведена на свою машину (sponge.go)
+	washT, washRub     float64     // звук мытья; фаза движения руки
+	foam               []foamBlob  // мыльная пена на кузове
+	worldsUI           worldsUI    // экран миров (worlds.go)
+	serversUI          serversUI   // экран серверов (servers.go)
+	lan                *lanBrowser // поиск серверов, пока открыт экран серверов (lan.go)
+	lanT               float64
 }
 
 const reach = 2.4
@@ -179,11 +185,15 @@ func newGameIn(w *World) *Game {
 	gm.world = w
 	gm.st = loadState()
 	gm.accounts = loadAccounts()
+	// мир — игрока этого компьютера: его аккаунты, язык и громкость (worlds.go)
+	gm.st.SaveID = gm.accounts.ensurePlayer()
+	gm.accounts.applySettings(gm.st)
+	if a := gm.accounts.find(gm.st.Account); gm.st.Account != "" && (a == nil || a.Owner != gm.st.SaveID) {
+		gm.st.Account = "" // мир с чужим аккаунтом (скопирован с другого компьютера) — войти в свой
+	}
 	if gm.st.Started && gm.st.Account == "" {
 		// сохранение, начатое до аккаунтов, — это игра самого разработчика: аккаунт Mike228
-		if gm.st.SaveID == "" {
-			gm.st.SaveID = "developer"
-		}
+		// (такой мир делает игрока разработчиком — ensurePlayer)
 		if a := gm.accounts.find(devName); a != nil && a.Owner == gm.st.SaveID {
 			gm.st.Account = devName
 		}
@@ -262,6 +272,7 @@ func (gm *Game) save() {
 	if gm.worldsUI.notEntered {
 		return // мир открыт только как фон экрана миров: в него ещё не заходили — не трогаем
 	}
+	gm.rememberSettings()
 	if gm.netGuest() {
 		// в гостях мир чужой: сохраняем только своё (каким оно было до подключения)
 		if own := gm.net.own; own != nil {
@@ -481,16 +492,19 @@ func (gm *Game) Update(dt float64) {
 	for len(gm.msgs) > 0 && gm.msgs[0].T <= 0 {
 		gm.msgs = gm.msgs[1:]
 	}
+	gm.chatClock += dt
 	gm.netTick(dt)
-	if gm.netInputOn {
-		gm.setCursor(false)
-		gm.updateNetInput()
-		gm.snd.Pump()
-		return
-	}
+	gm.lanTick(dt)
 	if gm.prompt != nil {
 		gm.setCursor(false)
 		gm.updatePrompt()
+		gm.snd.Pump()
+		return
+	}
+	if gm.chatOn {
+		// пишешь в чат — стоишь на месте, клавиши игры не работают (Esc закрывает чат, а не ставит паузу)
+		gm.updateChat()
+		gm.snd.Set(gm.car.RPM, 0, gm.car.Running, false, false)
 		gm.snd.Pump()
 		return
 	}
@@ -543,6 +557,11 @@ func (gm *Game) Update(dt float64) {
 		gm.updatePause()
 		gm.snd.Set(gm.car.RPM, 0, gm.car.Running, false, false)
 		gm.snd.Pump()
+		return
+	}
+	// T в сетевой игре — чат (эвакуатор — на Y)
+	if gm.net != nil && rl.IsKeyPressed(rl.KeyT) {
+		gm.openChat()
 		return
 	}
 	gm.setCursor(gm.bench == nil) // у тисков курсор свободен — это инструмент
@@ -670,7 +689,7 @@ func (gm *Game) mouseDelta() (float64, float64) {
 
 // Кнопки меню паузы.
 // Последние две — «звук» и «язык»: вместо них рисуются свои подписи.
-var pauseButtons = []string{"Продолжить", "Сохранить игру", "Миры", "Справка по сборке", "Достижения", "Аккаунт и настройки", "Взятка разработчику Mike228", "Сетевая игра с другом", "Сохранить и выйти", "звук", "язык"}
+var pauseButtons = []string{"Продолжить", "Сохранить игру", "Миры", "Справка по сборке", "Достижения", "Аккаунт и настройки", "Взятка разработчику Mike228", "Серверы — игра с другом", "Сохранить и выйти", "звук", "язык"}
 
 // applyVolume — громкость из сохранения (по умолчанию 50%).
 func (gm *Game) applyVolume() {
@@ -722,9 +741,8 @@ func (gm *Game) updatePause() {
 		case "Взятка разработчику Mike228":
 			gm.openMenu("Взятка разработчику Mike228", "Возьмёт 10% твоих денег — и машина, с которой работаешь, снова как новая", gm.bribeItems)
 			gm.paused = false
-		case "Сетевая игра с другом":
-			gm.paused = false
-			gm.openMenu("Сетевая игра с другом", "Друг приходит в твой мир и чинит вместе с тобой. Его сохранение не трогается", gm.netItems)
+		case "Серверы — игра с другом":
+			gm.openServers()
 		case "звук":
 			// 100 → 75 → 50 → 25 → выкл → 100
 			v := gm.st.Volume - 25
@@ -829,7 +847,7 @@ func (gm *Game) updateFoot(dt float64) {
 		gm.mouseLook(0.0028)
 	}
 	// машина в воде — вызвать эвакуатор с водолазом можно и с берега
-	if gm.wet.In && rl.IsKeyPressed(rl.KeyT) {
+	if gm.wet.In && gm.towPressed() {
 		gm.diveTow()
 	}
 	// ходьба
@@ -1695,9 +1713,9 @@ func (gm *Game) updateCar(dt float64) bool {
 		}
 	}
 	// эвакуатор
-	if rl.IsKeyPressed(rl.KeyT) && gm.wet.In {
+	if tow := gm.towPressed(); tow && gm.wet.In {
 		gm.diveTow() // из воды — только с водолазом
-	} else if rl.IsKeyPressed(rl.KeyT) {
+	} else if tow {
 		if s.Money < 40 {
 			gm.Warn("Эвакуатор стоит 40 марок — не хватает денег")
 		} else {

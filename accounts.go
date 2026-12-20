@@ -39,7 +39,14 @@ type Account struct {
 }
 
 type AccountDB struct {
-	List []*Account `json:"accounts"`
+	// Игрок этого компьютера (worlds.go, ensurePlayer): все миры здесь — его, и аккаунты
+	// открываются в любом мире. Язык и громкость — тоже его, а не мира.
+	Player    string     `json:"player,omitempty"`
+	Lang      string     `json:"lang,omitempty"`
+	Volume    int        `json:"volume,omitempty"`
+	VolumeSet bool       `json:"volume_set,omitempty"`
+	Server    string     `json:"server,omitempty"` // как назвал свой сервер в прошлый раз (servers.go)
+	List      []*Account `json:"accounts"`
 }
 
 func loadAccounts() *AccountDB {

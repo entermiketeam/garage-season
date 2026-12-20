@@ -18,8 +18,8 @@ import (
 )
 
 // Сетевая игра «с другом» (по локальной сети или через открытый порт на роутере).
-// Хозяин сервера (пауза → «Сетевая игра» → «Создать сервер») играет как обычно: его мир,
-// его машина и его сохранение. Друг подключается по адресу хозяина и приходит в этот мир
+// Хозяин сервера (пауза → «Серверы» → «Создать сервер», servers.go) играет как обычно: его
+// мир, его машина и его сохранение. Друг выбирает сервер в списке и приходит в этот мир
 // пешком: видит хозяина и его машину, может вместе с ним ставить и снимать детали,
 // крутить болты, заливать жидкости, носить вещи, покупать запчасти и работать у тисков —
 // всё это сразу появляется у хозяина. Своё сохранение гостя при этом не трогается:
@@ -70,6 +70,8 @@ type netEdit struct {
 type netMsg struct {
 	T    string   `json:"t"` // hello, pose, full, cur, edit
 	Name string   `json:"name,omitempty"`
+	Srv  string   `json:"srv,omitempty"`  // hello хозяина: название сервера
+	Text string   `json:"text,omitempty"` // chat: сообщение (chat.go)
 	Ver  int      `json:"ver,omitempty"`
 	ID   int      `json:"id,omitempty"`
 	Pose *netPose `json:"pose,omitempty"`
@@ -110,6 +112,11 @@ type Net struct {
 	lastOwn  int
 	lastSunk int64 // подпись машин на дне (sunkSig): съехала в реку или подняли — гостю весь мир заново
 	nextID   int
+	lanHost  *lanHost // отвечает на поиск серверов (lan.go): так сервер виден в списке у друзей
+	lanID    string
+	adT      float64
+	srvName  string // название сервера (у гостя — того, к которому подключился)
+	srvHost  string // ник хозяина (у гостя)
 	// гость
 	own       *State               // своё сохранение (вернётся после отключения)
 	base      *CarData             // последнее, что прислал хозяин (для поиска своих правок)
@@ -208,8 +215,12 @@ func (gm *Game) netStartHost(port int) error {
 	if err != nil {
 		return err
 	}
-	n := &Net{host: true, ln: ln, in: make(chan netIn, 1024), done: make(chan struct{}), addr: ln.Addr().String()}
+	n := &Net{host: true, ln: ln, in: make(chan netIn, 1024), done: make(chan struct{}), addr: ln.Addr().String(), lanID: newSaveID()}
 	gm.net = n
+	if lh, err := startLanHost(port); err == nil {
+		n.lanHost = lh
+		lh.setAd(gm.lanAdvert())
+	}
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -227,7 +238,10 @@ func (gm *Game) netStartHost(port int) error {
 }
 
 // netConnect — подключиться к другу (адрес: «192.168.1.5» или «host:порт»).
-func (gm *Game) netConnect(addr string) {
+func (gm *Game) netConnect(addr string) { gm.netConnectTo(addr, "", "") }
+
+// netConnectTo — подключиться к серверу из списка (название и ник хозяина уже известны).
+func (gm *Game) netConnectTo(addr, name, host string) {
 	if gm.net != nil {
 		gm.Warn("Ты уже в сетевой игре")
 		return
@@ -239,7 +253,7 @@ func (gm *Game) netConnect(addr string) {
 	if !strings.Contains(addr, ":") {
 		addr = fmt.Sprintf("%s:%d", addr, netPort)
 	}
-	n := &Net{in: make(chan netIn, 1024), done: make(chan struct{}), addr: addr, pending: map[string]time.Time{}, status: "подключаюсь к " + addr + "…"}
+	n := &Net{in: make(chan netIn, 1024), done: make(chan struct{}), addr: addr, pending: map[string]time.Time{}, status: "подключаюсь к " + addr + "…", srvName: name, srvHost: host}
 	gm.net = n
 	go func() {
 		c, err := net.DialTimeout("tcp", addr, 5*time.Second)
@@ -252,7 +266,11 @@ func (gm *Game) netConnect(addr string) {
 			c.Close()
 		}
 	}()
-	gm.Msg("Подключаюсь к " + addr + "…")
+	if name != "" {
+		gm.Msg("Подключаюсь к серверу «" + name + "»…")
+	} else {
+		gm.Msg("Подключаюсь к " + addr + "…")
+	}
 }
 
 // netStop — выйти из сетевой игры (гость возвращается в свою игру).
@@ -267,8 +285,12 @@ func (gm *Game) netStop(why string) {
 	if n.ln != nil {
 		n.ln.Close()
 	}
+	if n.lanHost != nil {
+		n.lanHost.close()
+	}
 	close(n.done)
 	gm.net = nil
+	gm.chat, gm.chatOn, gm.chatInput = nil, false, "" // переписка — только этой сетевой игры
 	if !n.host && n.own != nil {
 		gm.held = ""
 		gm.st = n.own
@@ -373,6 +395,11 @@ func (gm *Game) netTick(dt float64) {
 		}
 	}
 	if n.host {
+		n.adT += dt
+		if n.adT >= 0.5 && n.lanHost != nil {
+			n.adT = 0
+			n.lanHost.setAd(gm.lanAdvert()) // в списке у друзей — свежие ник, мир и гости
+		}
 		n.curT += dt
 		s := gm.st
 		if len(n.peers) > 0 && (s.Name != n.lastName || len(s.Owned) != n.lastOwn || sunkSig(s) != n.lastSunk) {
@@ -432,7 +459,11 @@ func (gm *Game) netHandle(ev netIn) {
 		n.peers = append(n.peers, p)
 		n.nextID++
 		p.id = n.nextID
-		p.send(&netMsg{T: "hello", Name: gm.myNick(), Ver: netVersion, ID: p.id})
+		hello := &netMsg{T: "hello", Name: gm.myNick(), Ver: netVersion, ID: p.id}
+		if n.host {
+			hello.Srv = n.srvName
+		}
+		p.send(hello)
 		if n.host {
 			p.send(gm.netFullMsg())
 			n.lastName, n.lastOwn, n.lastSunk = gm.st.Name, len(gm.st.Owned), sunkSig(gm.st)
@@ -445,10 +476,18 @@ func (gm *Game) netHandle(ev netIn) {
 		}
 		p.name = m.Name
 		gm.achieve("lan")
+		if !gm.chatHinted {
+			gm.chatHinted = true
+			gm.Msg("T — чат: напиши всем на сервере")
+		}
 		if n.host {
 			gm.Good("К тебе подключился «" + p.name + "»! Он появится у гаража")
 		} else {
 			n.status = "в гостях у «" + p.name + "»"
+			n.srvHost = p.name
+			if m.Srv != "" {
+				n.srvName = shortName(m.Srv, serverNameMax)
+			}
 		}
 	case "pose":
 		if m.Pose != nil {
@@ -474,6 +513,8 @@ func (gm *Game) netHandle(ev netIn) {
 		if n.host && m.Edit != nil {
 			gm.netApplyEdit(p, m.Edit)
 		}
+	case "chat":
+		gm.netChat(p, m)
 	}
 }
 
@@ -944,98 +985,6 @@ func localIPs() []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func (gm *Game) netItems() []MenuItem {
-	n := gm.net
-	var out []MenuItem
-	switch {
-	case n == nil:
-		out = append(out,
-			MenuItem{"Создать сервер — друг подключится к тебе", fmt.Sprintf("порт %d", netPort), func() bool {
-				if err := gm.netStartHost(netPort); err != nil {
-					gm.Warn("Сервер не запустился: " + err.Error())
-					return false
-				}
-				gm.Good("Сервер создан! Скажи другу свой адрес (он в этом меню)")
-				return false
-			}},
-			MenuItem{"Подключиться к другу — ввести его адрес", "", func() bool {
-				gm.netInputOn, gm.netInput = true, gm.netLastAddr
-				return true
-			}},
-		)
-	case n.host:
-		for _, ip := range localIPs() {
-			out = append(out, MenuItem{"Твой адрес для друга: " + ip, fmt.Sprintf("порт %d", netPort), nil})
-		}
-		names := []string{}
-		for _, p := range n.peers {
-			if p.name != "" {
-				names = append(names, p.name)
-			}
-		}
-		who := "пока никого"
-		if len(names) > 0 {
-			who = strings.Join(names, ", ")
-		}
-		out = append(out, MenuItem{"Сервер работает · в гостях: " + who, "", nil})
-		out = append(out, MenuItem{"Остановить сервер", "", func() bool {
-			gm.netStop("")
-			gm.Msg("Сервер остановлен")
-			return true
-		}})
-	default:
-		st := n.status
-		if st == "" {
-			st = "подключаюсь…"
-		}
-		out = append(out, MenuItem{"Сетевая игра: " + st, n.addr, nil})
-		out = append(out, MenuItem{"Отключиться и вернуться в свою игру", "", func() bool {
-			gm.netStop("")
-			gm.Msg("Ты снова в своей игре")
-			return true
-		}})
-	}
-	out = append(out, MenuItem{"Друг должен быть в той же сети Wi-Fi (или открой порт 28228 на роутере)", "", nil})
-	return out
-}
-
-// updateNetInput — ввод адреса друга.
-func (gm *Game) updateNetInput() {
-	for r := rl.GetCharPressed(); r > 0; r = rl.GetCharPressed() {
-		if len(gm.netInput) < 60 && (r == '.' || r == ':' || r == '-' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')) {
-			gm.netInput += string(rune(r))
-		}
-	}
-	if rl.IsKeyPressed(rl.KeyBackspace) && len(gm.netInput) > 0 {
-		gm.netInput = gm.netInput[:len(gm.netInput)-1]
-	}
-	if rl.IsKeyPressed(rl.KeyEscape) {
-		gm.netInputOn = false
-		return
-	}
-	if rl.IsKeyPressed(rl.KeyEnter) || rl.IsKeyPressed(rl.KeyKpEnter) {
-		gm.netInputOn = false
-		gm.netLastAddr = gm.netInput
-		gm.paused = false
-		gm.netConnect(gm.netInput)
-	}
-}
-
-func (gm *Game) drawNetInput() {
-	rect(0, 0, ScreenW, ScreenH, color.RGBA{10, 12, 18, 230})
-	txtC("Подключиться к другу", ScreenW/2, ScreenH/2-120, 34, color.RGBA{240, 210, 120, 255})
-	txtC("Введи адрес, который видит друг у себя: пауза → «Сетевая игра» (например 192.168.1.5)", ScreenW/2, ScreenH/2-70, 18, colInfo)
-	x, y := ScreenW/2-260, ScreenH/2-30
-	rect(x, y, 520, 54, color.RGBA{40, 44, 54, 255})
-	rl.DrawRectangleLines(int32(x), int32(y), 520, 54, color.RGBA{200, 180, 100, 255})
-	cursor := ""
-	if int(rl.GetTime()*2)%2 == 0 {
-		cursor = "|"
-	}
-	txt(gm.netInput+cursor, x+16, y+12, 28, color.RGBA{250, 250, 250, 255})
-	txtC("Enter — подключиться · Esc — отмена", ScreenW/2, y+70, 18, color.RGBA{180, 180, 180, 255})
 }
 
 // netFollowHostCar — у гостя машина хозяина стоит и едет так, как у хозяина.

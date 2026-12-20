@@ -126,7 +126,7 @@ func (gm *Game) swimTick(dt float64, moving bool) {
 			if sw.FromCar {
 				sw.FromCar = false
 				gm.achieve("swam")
-				gm.Good(fmt.Sprintf("Доплыл до берега! Машину вытащит эвакуатор с водолазом (T) за %d марок", divePrice))
+				gm.Good(fmt.Sprintf("Доплыл до берега! Машину вытащит эвакуатор с водолазом (Y) за %d марок", divePrice))
 			}
 		}
 	}

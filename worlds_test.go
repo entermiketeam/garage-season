@@ -40,7 +40,15 @@ func worldGame(t *testing.T, name string, money int) *Game {
 	t.Helper()
 	gm := builtGame(t)
 	gm.st.WorldName, gm.st.Money = name, money
-	gm.st.Account, gm.st.SaveID, gm.st.Lang = "Petya", "petya-save", "ru"
+	gm.st.Account, gm.st.SaveID, gm.st.Lang = "Petya", gm.playerID(), "ru"
+	// Petya — аккаунт игрока этого компьютера (мир с аккаунтом, которого здесь нет, в него не входит)
+	a := gm.accounts.find("Petya")
+	if a == nil {
+		a = &Account{Name: "Petya", Created: "2026-12-20"}
+		gm.accounts.List = append(gm.accounts.List, a)
+	}
+	a.Owner = gm.st.SaveID
+	gm.accounts.save()
 	saveFile = worldPath(newSaveID())
 	gm.save()
 	return gm
@@ -118,8 +126,8 @@ func TestCreateWorldStartsFromScratch(t *testing.T) {
 	if ng.menu != menuDifficulty {
 		t.Fatalf("новый мир начинается с выбора сложности и экзамена, а меню %d", ng.menu)
 	}
-	if s.Account != "Petya" || s.SaveID != "petya-save" || s.Lang != "ru" {
-		t.Fatal("аккаунт и язык — игрока: в новом мире те же")
+	if s.Account != "Petya" || s.SaveID != ng.accounts.Player || s.SaveID == "" || s.Lang != "ru" {
+		t.Fatal("аккаунт и язык — игрока: в новом мире те же, мир — игрока этого компьютера")
 	}
 	if samePath(saveFile, oldPath) {
 		t.Fatal("новый мир сохраняется в свой файл")
@@ -333,4 +341,162 @@ func TestWorldsWhileGuest(t *testing.T) {
 		t.Fatalf("сохраниться должен свой мир гостя, а не мир хозяина: %q", s.Name)
 	}
 	tickBoth(t, host, host, 0.05, func() bool { return len(host.net.peers) == 0 })
+}
+
+// writeWorld — мир-файл как с диска (без игры).
+func writeWorld(t *testing.T, name, saveID, account, lang string, money int) string {
+	t.Helper()
+	s := NewState()
+	s.WorldName, s.SaveID, s.Account, s.Lang, s.Money, s.Started = name, saveID, account, lang, money, true
+	data, _ := json.Marshal(s)
+	p := worldPath(newSaveID())
+	if err := os.WriteFile(p, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// Как было у разработчика: его мир удалили при запуске, создали новый — и аккаунт Mike228
+// оказался «чужим». Аккаунты — игрока компьютера, а не мира: свои открываются в любом мире.
+func TestDeveloperKeepsAccountInEveryWorld(t *testing.T) {
+	freshWorlds(t)
+	os.Remove(accountsFile)
+	t.Cleanup(func() { os.Remove(accountsFile) })
+	devWorld := writeWorld(t, "", "developer", devName, "ru", 143070799)
+	time.Sleep(20 * time.Millisecond)
+	// потом в новом мире завели ещё аккаунт — под случайным save_id
+	db := loadAccounts()
+	db.List = append(db.List, &Account{Name: "i hate this game", Owner: "f3a0e8890c25697d", Created: "2026-12-20"})
+	db.save()
+	other := writeWorld(t, "World 1", "f3a0e8890c25697d", "i hate this game", "", 1200)
+
+	saveFile = other // при запуске фоном — последний мир
+	gm := newGameIn(NewWorld())
+	if gm.st.SaveID != "developer" || gm.accounts.Player != "developer" {
+		t.Fatalf("на компьютере есть мир разработчика — игрок здесь разработчик, а не %q", gm.st.SaveID)
+	}
+	if n := len(gm.myAccounts()); n != 2 {
+		t.Fatalf("оба аккаунта этого компьютера — свои, а своих %d", n)
+	}
+	if gm.st.Lang != "ru" {
+		t.Fatalf("язык игрока — во всех мирах, а тут %q", gm.st.Lang)
+	}
+	// при запуске удаляем оба мира — остаётся пустой экран миров — создаём новый
+	gm.openWorlds(false)
+	gm.worldsUI.notEntered = true
+	for _, p := range []string{devWorld, other} {
+		for _, w := range gm.worldsUI.list {
+			if samePath(w.Path, p) {
+				if msg := gm.deleteWorld(w); msg != "" {
+					t.Fatal(msg)
+				}
+				if gm.worldsUI.next != nil {
+					gm = gm.worldsUI.next
+				}
+			}
+		}
+	}
+	if len(listWorlds()) != 0 || gm.menu != menuWorlds {
+		t.Fatal("все миры удалены — экран миров пустой")
+	}
+	if msg := gm.createWorld("Новый"); msg != "" {
+		t.Fatal(msg)
+	}
+	ng := gm.worldsUI.next
+	if ng.menu != menuRegister || ng.st.Lang != "ru" {
+		t.Fatalf("новый мир: вход в аккаунт и язык игрока (меню %d, язык %q)", ng.menu, ng.st.Lang)
+	}
+	if msg := ng.registerName("mike228"); msg != "" || ng.st.Account != devName {
+		t.Fatalf("разработчик входит в свой аккаунт в любом мире: %q", msg)
+	}
+	if msg := ng.pickAccount(ng.accounts.find("i hate this game")); msg != "" {
+		t.Fatalf("и в другой свой аккаунт: %q", msg)
+	}
+}
+
+// На чужом компьютере (мира разработчика нет) Mike228 по-прежнему не взять.
+func TestFriendCannotTakeDevAccount(t *testing.T) {
+	freshWorlds(t)
+	os.Remove(accountsFile)
+	t.Cleanup(func() { os.Remove(accountsFile) })
+	saveFile = worldPath(newSaveID()) // первый запуск: миров нет
+	gm := newGameIn(NewWorld())
+	if gm.st.SaveID == "" || gm.st.SaveID == "developer" {
+		t.Fatalf("у нового игрока свой save_id, а не %q", gm.st.SaveID)
+	}
+	if msg := gm.registerName("mike228"); !strings.Contains(msg, "Занято") {
+		t.Fatalf("Mike228 занят: %q", msg)
+	}
+	if msg := gm.pickAccount(gm.accounts.find(devName)); msg == "" {
+		t.Fatal("аккаунт разработчика у друга не открывается")
+	}
+	if msg := gm.registerName("Papa"); msg != "" {
+		t.Fatal(msg)
+	}
+	// свой аккаунт открывается и в другом мире этого компьютера
+	gm.st.Started = true
+	gm.save()
+	if msg := gm.createWorld("Второй"); msg != "" {
+		t.Fatal(msg)
+	}
+	ng := gm.worldsUI.next
+	ng.st.Account = ""
+	if msg := ng.pickAccount(ng.accounts.find("Papa")); msg != "" {
+		t.Fatalf("свой аккаунт — в любом мире: %q", msg)
+	}
+}
+
+// Как вышло у разработчика на самом деле: миры удалены, новые созданы под случайным
+// save_id, и компьютер записался за случайным игроком. Но у Mike228 есть достижения —
+// значит, в него здесь входили: компьютер разработчика, и это чинится при запуске.
+func TestDeveloperRecognizedByAchievements(t *testing.T) {
+	freshWorlds(t)
+	os.Remove(accountsFile)
+	t.Cleanup(func() { os.Remove(accountsFile) })
+	db := loadAccounts()
+	db.Player = "0bcfe912289e218a"
+	db.find(devName).Ach = map[string]string{"first_part": "2026-12-01 10:00"}
+	db.List = append(db.List, &Account{Name: "i hate this game", Owner: "0bcfe912289e218a", Created: "2026-12-20"})
+	db.save()
+	writeWorld(t, "World 1", "f3a0e8890c25697d", "i hate this game", "", 1200)
+	time.Sleep(20 * time.Millisecond)
+	saveFile = writeWorld(t, "World 2", "f3a0e8890c25697d", "", "", 400)
+
+	gm := newGameIn(NewWorld())
+	if gm.st.SaveID != "developer" || gm.accounts.Player != "developer" {
+		t.Fatalf("в Mike228 входили на этом компьютере — игрок здесь разработчик, а не %q", gm.st.SaveID)
+	}
+	if gm.st.Account != devName {
+		t.Fatalf("начатый мир без аккаунта у разработчика — под Mike228, а не %q", gm.st.Account)
+	}
+	if n := len(gm.myAccounts()); n != 2 {
+		t.Fatalf("оба аккаунта этого компьютера — свои, а своих %d", n)
+	}
+	gm.st.Account = ""
+	if msg := gm.registerName("mike228"); msg != "" || gm.st.Account != devName {
+		t.Fatalf("разработчик входит в Mike228: %q", msg)
+	}
+	if p := loadAccounts().Player; p != "developer" {
+		t.Fatalf("починка записана в accounts.json, а там игрок %q", p)
+	}
+}
+
+// Мир с чужим аккаунтом (скопирован с другого компьютера) в этот аккаунт не входит:
+// иначе у друга достижения писались бы в Mike228, и его компьютер стал бы «разработчиком».
+func TestCopiedWorldDoesNotLogIn(t *testing.T) {
+	freshWorlds(t)
+	os.Remove(accountsFile)
+	t.Cleanup(func() { os.Remove(accountsFile) })
+	saveFile = writeWorld(t, "Копия", "f3a0e8890c25697d", devName, "ru", 5000)
+	gm := newGameIn(NewWorld())
+	if gm.accounts.Player == "developer" || gm.st.Account != "" {
+		t.Fatalf("чужой мир: игрок %q, аккаунт %q", gm.accounts.Player, gm.st.Account)
+	}
+	gm.achieve("first_part")
+	if gm.accounts.devPlayedHere() {
+		t.Fatal("достижение досталось Mike228 на чужом компьютере")
+	}
+	if msg := gm.registerName("mike228"); !strings.Contains(msg, "Занято") {
+		t.Fatalf("Mike228 у друга занят: %q", msg)
+	}
 }

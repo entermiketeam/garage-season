@@ -15,6 +15,7 @@ type textPrompt struct {
 	Text        string
 	Digits      bool // только цифры (сумма)
 	Nick        bool // буквы, цифры, пробел, _ и - (как при регистрации)
+	Addr        bool // адрес сервера: латиница, цифры, точка, двоеточие, дефис
 	Max         int
 	Err         string
 	OK          func(string) string
@@ -37,6 +38,8 @@ func (p *textPrompt) allowed(r rune) bool {
 		return r >= '0' && r <= '9'
 	case p.Nick:
 		return unicode.IsLetter(r) || unicode.IsDigit(r) || r == ' ' || r == '_' || r == '-'
+	case p.Addr:
+		return r == '.' || r == ':' || r == '-' || (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 	}
 	return unicode.IsPrint(r)
 }

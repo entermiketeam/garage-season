@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
@@ -23,6 +24,8 @@ import (
 //     («Миры»). Перешёл в другой мир — текущий сохраняется, сетевая игра останавливается.
 //   - Сохранение из времён, когда мир был один (save.json), становится «Моим первым миром»,
 //     а сам файл переименовывается в save_before_worlds.json — на всякий случай.
+//   - Один мир — одно окно игры: мир, открытый в другом окне (например, сервер на этом же
+//     компьютере), не открывается и не удаляется — иначе окна затирали бы его сохранение.
 
 var (
 	worldsDir   = "worlds"    // тесты подменяют пути
@@ -45,6 +48,12 @@ type worldInfo struct {
 	Diff    int
 	Account string
 	Played  time.Time // когда последний раз сохранялся
+	Busy    bool      // открыт в другом окне игры
+	// чей мир и настройки, с которыми в нём играли (по ним узнаётся игрок — ensurePlayer)
+	SaveID    string
+	Lang      string
+	Volume    int
+	VolumeSet bool
 }
 
 // worldsUI — экран миров.
@@ -60,6 +69,7 @@ type worldsUI struct {
 	msgBad     bool
 	notEntered bool  // мир загружен фоном экрана при запуске, в него ещё не заходили — не сохранять
 	next       *Game // перейти в этот мир (main подменяет игру)
+	busyAt     time.Time
 }
 
 func worldPath(id string) string { return filepath.Join(worldsDir, id+".json") }
@@ -134,18 +144,23 @@ func readWorld(p string) (worldInfo, bool) {
 		return worldInfo{}, false
 	}
 	var h struct {
-		Name    string          `json:"world_name"`
-		Started bool            `json:"started"`
-		Money   int             `json:"money"`
-		Day     int             `json:"day"`
-		Diff    int             `json:"difficulty"`
-		Account string          `json:"account"`
-		Parts   json.RawMessage `json:"parts"`
+		Name      string          `json:"world_name"`
+		Started   bool            `json:"started"`
+		Money     int             `json:"money"`
+		Day       int             `json:"day"`
+		Diff      int             `json:"difficulty"`
+		Account   string          `json:"account"`
+		SaveID    string          `json:"save_id"`
+		Lang      string          `json:"lang"`
+		Volume    int             `json:"volume"`
+		VolumeSet bool            `json:"volume_set"`
+		Parts     json.RawMessage `json:"parts"`
 	}
 	if json.Unmarshal(data, &h) != nil || len(h.Parts) == 0 || string(h.Parts) == "null" {
 		return worldInfo{}, false
 	}
-	w := worldInfo{Path: p, Name: worldTitle(h.Name), Started: h.Started, Money: h.Money, Day: h.Day, Diff: h.Diff, Account: h.Account}
+	w := worldInfo{Path: p, Name: worldTitle(h.Name), Started: h.Started, Money: h.Money, Day: h.Day, Diff: h.Diff, Account: h.Account, Busy: worldBusy(p),
+		SaveID: h.SaveID, Lang: h.Lang, Volume: h.Volume, VolumeSet: h.VolumeSet}
 	if fi, err := os.Stat(p); err == nil {
 		w.Played = fi.ModTime()
 	}
@@ -219,6 +234,153 @@ func prepareWorlds() bool {
 
 func (gm *Game) isCurrentWorld(w worldInfo) bool { return samePath(w.Path, saveFile) }
 
+// ---------- игрок этого компьютера ----------
+// Хозяин аккаунта — save_id сохранения. Пока сохранение было одно, save_id был один на
+// компьютер. Миров теперь много, а игрок один: его save_id записан в accounts.json и
+// достаётся каждому миру — свои аккаунты открываются в любом мире, даже в новом, когда
+// все старые удалены. Язык и громкость — тоже игрока, а не мира.
+
+// ensurePlayer — save_id игрока этого компьютера. Узнаётся по мирам (и по сохранению из
+// времён одного мира): есть мир разработчика — это компьютер разработчика. Ещё вернее —
+// у аккаунта Mike228 есть достижения: их получает только вошедший аккаунт, а войти в
+// Mike228 может только разработчик. Так компьютер остаётся его, даже если все его миры
+// удалили. Все остальные аккаунты отсюда — тоже этого игрока (их заводили здесь же).
+func (db *AccountDB) ensurePlayer() string {
+	if db.Player == "developer" || (db.Player != "" && !db.devPlayedHere()) {
+		return db.Player
+	}
+	worlds := listWorlds() // последний сыгранный — первым, старое сохранение — последним
+	if old, ok := readWorld(filepath.Join(filepath.Dir(oldSaveFile), "save_before_worlds.json")); ok {
+		worlds = append(worlds, old)
+	}
+	dev := db.devPlayedHere()
+	for _, w := range worlds {
+		if w.SaveID == "developer" || (w.SaveID == "" && w.Started && w.Account == "") {
+			dev = true // (сохранение, начатое до аккаунтов, — тоже игра самого разработчика)
+		}
+		if db.Lang == "" && w.Lang != "" {
+			db.Lang = w.Lang
+		}
+		if !db.VolumeSet && w.VolumeSet {
+			db.Volume, db.VolumeSet = w.Volume, true
+		}
+	}
+	switch {
+	case dev:
+		db.Player = "developer"
+	case db.Player == "":
+		db.Player = newSaveID()
+	}
+	for _, a := range db.List {
+		if a.Name != devName {
+			a.Owner = db.Player
+		}
+	}
+	db.save()
+	return db.Player
+}
+
+// devPlayedHere — в аккаунт разработчика на этом компьютере входили (у него есть достижения).
+func (db *AccountDB) devPlayedHere() bool {
+	a := db.find(devName)
+	return a != nil && a.Owner == "developer" && len(a.Ach) > 0
+}
+
+// playerID — save_id игрока этого компьютера.
+func (gm *Game) playerID() string {
+	if gm.accounts == nil {
+		gm.accounts = loadAccounts()
+	}
+	return gm.accounts.ensurePlayer()
+}
+
+// applySettings — язык и громкость игрока — в мир.
+func (db *AccountDB) applySettings(s *State) {
+	if db.Lang != "" {
+		s.Lang = db.Lang
+	}
+	if db.VolumeSet {
+		s.Volume, s.VolumeSet = db.Volume, true
+	}
+}
+
+// rememberSettings — поменял язык или громкость — запомнить для всех миров.
+func (gm *Game) rememberSettings() {
+	db, s := gm.accounts, gm.st
+	if db == nil || (db.Lang == s.Lang && db.Volume == s.Volume && db.VolumeSet == s.VolumeSet) {
+		return
+	}
+	db.Lang, db.Volume, db.VolumeSet = s.Lang, s.Volume, s.VolumeSet
+	db.save()
+}
+
+// ---------- замок: один мир — одно окно игры ----------
+// Замок — файл «<мир>.json.lock», на который окно, где играют в этом мире, ставит flock.
+// Держит его открытый файл, так что замок снимается сам, даже если игра упала.
+
+var worldLock struct {
+	f    *os.File
+	path string
+}
+
+func lockPath(p string) string { return p + ".lock" }
+
+// tryLockWorld — занять мир (прежний замок пока держится). false — мир открыт в другом окне.
+func tryLockWorld(p string) (*os.File, bool) {
+	if worldLock.f != nil && samePath(worldLock.path, p) {
+		return worldLock.f, true
+	}
+	f, err := os.OpenFile(lockPath(p), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, true // замок не сделать (папка только для чтения?) — играть это не мешает
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err != syscall.EWOULDBLOCK // замки на этом диске не работают — играем без замка
+	}
+	return f, true
+}
+
+// holdWorldLock — теперь окно держит замок этого мира, а прежний отпускает.
+func holdWorldLock(f *os.File, p string) {
+	if f == worldLock.f {
+		return
+	}
+	if worldLock.f != nil {
+		worldLock.f.Close() // flock снимается вместе с файлом
+	}
+	worldLock.f, worldLock.path = f, p
+	if f == nil {
+		worldLock.path = ""
+	}
+}
+
+// lockWorld — занять мир и отпустить прежний. false — он открыт в другом окне.
+func lockWorld(p string) bool {
+	f, ok := tryLockWorld(p)
+	if ok {
+		holdWorldLock(f, p)
+	}
+	return ok
+}
+
+// worldBusy — мир открыт в другом окне игры.
+func worldBusy(p string) bool {
+	if worldLock.f != nil && samePath(worldLock.path, p) {
+		return false
+	}
+	f, err := os.OpenFile(lockPath(p), os.O_RDWR, 0)
+	if err != nil {
+		return false // замка нет — мир никто не держит
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return err == syscall.EWOULDBLOCK
+	}
+	syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+	return false
+}
+
 // ---------- действия ----------
 
 // openWorlds — экран миров (при запуске или из паузы).
@@ -249,6 +411,11 @@ func (gm *Game) closeWorlds() {
 func (gm *Game) playWorld(w worldInfo) {
 	u := &gm.worldsUI
 	if gm.isCurrentWorld(w) {
+		if !lockWorld(w.Path) {
+			u.msg, u.msgBad = tr(worldBusyMsg), true
+			gm.snd.Click(6)
+			return
+		}
 		gm.menu = u.back
 		gm.paused = false
 		if u.notEntered {
@@ -260,9 +427,18 @@ func (gm *Game) playWorld(w worldInfo) {
 	gm.enterWorld(w.Path)
 }
 
+const worldBusyMsg = "Этот мир открыт в другом окне игры — сначала закрой его там"
+
 // enterWorld — перейти в мир из файла path: текущий сохраняется, а игра собирается заново
-// из сохранения того мира (карта та же — её не пересчитываем).
-func (gm *Game) enterWorld(path string) {
+// из сохранения того мира (карта та же — её не пересчитываем). false — мир открыт в другом окне.
+func (gm *Game) enterWorld(path string) bool {
+	lock, ok := tryLockWorld(path)
+	if !ok {
+		gm.worldsUI.msg, gm.worldsUI.msgBad = tr(worldBusyMsg), true
+		gm.snd.Click(6)
+		return false
+	}
+	gm.lanStop()
 	wasNet := gm.net != nil
 	if wasNet {
 		gm.netStop("") // гость возвращается в свою игру — её и сохраним
@@ -279,7 +455,9 @@ func (gm *Game) enterWorld(path string) {
 		ng.Warn("Сетевая игра остановлена: ты перешёл в другой мир")
 	}
 	ng.Good("Ты в мире «" + worldTitle(ng.st.WorldName) + "»")
+	holdWorldLock(lock, path) // прежний мир сохранён — теперь его можно отпустить
 	gm.worldsUI.next = ng
+	return true
 }
 
 // nextWorldName — «Мир 2», «Мир 3»… (какого ещё нет).
@@ -322,8 +500,9 @@ func (gm *Game) createWorld(name string) string {
 	s := NewState()
 	s.WorldName, s.WorldCreated = name, time.Now().Format("2006-01-02")
 	// аккаунт, звук и язык — игрока, а не мира
-	s.Account, s.SaveID = me.Account, me.SaveID
+	s.Account, s.SaveID = me.Account, gm.playerID()
 	s.Lang, s.Volume, s.VolumeSet = me.Lang, me.Volume, me.VolumeSet
+	gm.rememberSettings()
 	if err := os.MkdirAll(worldsDir, 0o755); err != nil {
 		return "Не получилось создать мир: " + err.Error()
 	}
@@ -335,7 +514,9 @@ func (gm *Game) createWorld(name string) string {
 	if err := os.WriteFile(p, data, 0o644); err != nil {
 		return "Не получилось создать мир: " + err.Error()
 	}
-	gm.enterWorld(p)
+	if !gm.enterWorld(p) {
+		return worldBusyMsg // новый мир никто держать не может, но мало ли
+	}
 	return ""
 }
 
@@ -344,6 +525,11 @@ func (gm *Game) askDeleteWorld(w worldInfo) {
 	u := &gm.worldsUI
 	if gm.isCurrentWorld(w) && !u.notEntered {
 		u.msg, u.msgBad = tr("В этом мире ты сейчас играешь — сначала зайди в другой"), true
+		gm.snd.Click(6)
+		return
+	}
+	if worldBusy(w.Path) {
+		u.msg, u.msgBad = tr(worldBusyMsg), true
 		gm.snd.Click(6)
 		return
 	}
@@ -358,9 +544,13 @@ func (gm *Game) deleteWorld(w worldInfo) string {
 	if cur && !u.notEntered {
 		return "В этом мире ты сейчас играешь — сначала зайди в другой"
 	}
+	if worldBusy(w.Path) {
+		return worldBusyMsg
+	}
 	if err := os.Remove(w.Path); err != nil && !os.IsNotExist(err) {
 		return "Не получилось удалить мир: " + err.Error()
 	}
+	os.Remove(lockPath(w.Path))
 	u.del = nil
 	u.list = listWorlds()
 	u.msg, u.msgBad = tr("Мир «")+w.Name+tr("» удалён"), false
@@ -469,6 +659,12 @@ func (gm *Game) updateWorlds() {
 	if rl.IsKeyPressed(rl.KeyEscape) && u.fromPause {
 		gm.closeWorlds()
 		return
+	}
+	if time.Since(u.busyAt) > time.Second {
+		u.busyAt = time.Now() // другое окно игры могли открыть или закрыть
+		for i := range u.list {
+			u.list[i].Busy = worldBusy(u.list[i].Path)
+		}
 	}
 	n := len(u.list)
 	if n > 0 {
@@ -608,9 +804,11 @@ func (gm *Game) drawWorlds() {
 		rl.DrawRectangleLines(int32(x), int32(y), int32(cw), int32(h), edge)
 		name := shortName(w.Name, worldNameMax)
 		txtRawB(name, x+18, y+8, 25, color.RGBA{250, 250, 250, 255})
+		nw := float64(rl.MeasureTextEx(fontBold, name, 25, 0).X)
 		if cur {
-			nw := float64(rl.MeasureTextEx(fontBold, name, 25, 0).X)
 			txt("· ты сейчас здесь", x+18+nw+12, y+13, 17, colGood)
+		} else if w.Busy {
+			txt("· открыт в другом окне игры", x+18+nw+12, y+13, 17, colWarn)
 		}
 		line := worldLine(w)
 		for len([]rune(line)) > 8 && txtRawW(line, 15) > cw-300 {
@@ -618,9 +816,9 @@ func (gm *Game) drawWorlds() {
 		}
 		txtRaw(line, x+18, y+41, 15, grey)
 		px, py, pw, ph := worldsPlayBtn(r)
-		worldBtn(px, py, pw, ph, "Играть", true, hotPlay)
+		worldBtn(px, py, pw, ph, "Играть", !w.Busy, hotPlay)
 		dx, dy, dw, dh := worldsDelBtn(r)
-		worldBtn(dx, dy, dw, dh, "Удалить", !cur, hotDel)
+		worldBtn(dx, dy, dw, dh, "Удалить", !cur && !w.Busy, hotDel)
 	}
 	if u.top > 0 {
 		txtC(fmt.Sprintf("↑ ещё %d", u.top), ScreenW/2, 128, 15, grey)

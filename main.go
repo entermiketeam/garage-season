@@ -45,6 +45,9 @@ func main() {
 	if shot == "" {
 		// миры (worlds.go): старое сохранение — в «Мой первый мир», открывается последний мир
 		pickWorld = prepareWorlds() && !hidden
+		if !pickWorld && !hidden {
+			lockWorld(saveFile) // первый запуск — сразу в новый мир: он занят этим окном
+		}
 	}
 	gm := NewGame()
 	rl.SetWindowTitle(tr("Гаражный сезон"))
@@ -1079,6 +1082,63 @@ func debugSetup(gm *Game, mode string) {
 	case "pause":
 		gm.paused = true
 		look(G.X+3.0, 1.68, G.Z-4.0, G.X-1.0, 0.6, G.Z+1.5)
+	case "netlist", "netempty", "netnew", "nethost", "netguest", "netaddr":
+		// экран серверов (без сети: найденные серверы — выдуманные); netnew — название нового
+		// сервера, nethost — свой сервер работает, netguest — в гостях, netaddr — ввод адреса
+		if l := os.Getenv("GARAGE_LANG"); l != "" {
+			setLang(l)
+		}
+		look(G.X+3.0, 1.68, G.Z-4.0, G.X-1.0, 0.6, G.Z+1.5)
+		gm.openServers()
+		gm.lan = &lanBrowser{found: map[string]*lanServer{}, started: time.Now().Add(-10 * time.Second), done: make(chan struct{})}
+		if mode != "netempty" {
+			for i, ad := range []lanAd{
+				{ID: "a", Ver: netVersion, Name: "Гараж с папой", Host: devName, World: "Мир с папой", Port: netPort},
+				{ID: "b", Ver: netVersion, Name: "Папин сервер", Host: "Papa", World: "Мой первый мир", Port: netPort, Guests: 1},
+				{ID: "c", Ver: netVersion + 1, Name: "Сервер Vasya", Host: "Vasya", World: "Мир 2", Port: netPort},
+			} {
+				gm.lan.found[ad.ID] = &lanServer{lanAd: ad, Addr: fmt.Sprintf("192.168.0.%d:%d", 10+i, netPort), Local: i == 0, Seen: time.Now()}
+			}
+		}
+		gm.refreshServers()
+		switch mode {
+		case "netnew":
+			gm.askNewServer()
+		case "netaddr":
+			gm.askServerAddr()
+		case "nethost":
+			gm.lanStop()
+			if err := gm.netStartHost(0); err == nil {
+				gm.net.srvName = "Гараж с папой"
+				gm.net.peers = append(gm.net.peers, &peer{name: "Papa"})
+			}
+		case "netguest":
+			gm.lanStop()
+			gm.net = &Net{in: make(chan netIn, 1), done: make(chan struct{}), addr: "192.168.0.11:28228", srvName: "Папин сервер", srvHost: "Papa", gotFull: true}
+		}
+	case "netchat", "netchatlog", "netchatcar":
+		// чат в сетевой игре (без сети: гость у выдуманного сервера); netchat — пишешь,
+		// netchatlog — свежие сообщения при закрытом чате, netchatcar — пишешь из машины
+		if l := os.Getenv("GARAGE_LANG"); l != "" {
+			setLang(l)
+		}
+		look(G.X+3.0, 1.68, G.Z-4.0, G.X-1.0, 0.6, G.Z+1.5)
+		if mode == "netchatcar" {
+			gm.inCar = true
+		}
+		gm.st.Account = devName
+		gm.net = &Net{in: make(chan netIn, 1), done: make(chan struct{}), addr: "192.168.0.11:28228", srvName: "Папин сервер", srvHost: "Papa", gotFull: true}
+		for _, l := range []chatLine{
+			{Name: "Papa", Text: "Привет! Я у гаража"},
+			{Name: devName, Text: "Иду, неси ключ на 13", Mine: true},
+			{Name: "Papa", Text: "Какой ещё ключ? Тут целая коробка ключей, и вообще почему машина стоит без колёс, ты что с ней делал всю неделю?"},
+			{Name: "Vasya", Text: "я тоже тут, жду у заправки"},
+		} {
+			gm.chat = append(gm.chat, l)
+		}
+		if mode != "netchatlog" {
+			gm.chatOn, gm.chatInput = true, "сейчас приду, грею мотор"
+		}
 	case "worlds", "worldsdel", "worldsnew", "worldsstart":
 		// экран миров (без файлов: список выдуманный); worldsstart — как при запуске;
 		// GARAGE_LANG=ru — по-русски
@@ -1091,7 +1151,7 @@ func debugSetup(gm *Game, mode string) {
 		u.list = []worldInfo{
 			{Path: saveFile, Name: worldTitle(""), Started: true, Money: 143070799, Day: 52, Diff: 1, Account: devName, Played: now},
 			{Path: "b", Name: "Папин мир", Started: true, Money: 1850, Day: 3, Diff: 0, Account: "Papa", Played: now.Add(-26 * time.Hour)},
-			{Path: "c", Name: "Мир 3", Account: devName, Played: now.Add(-50 * time.Hour)},
+			{Path: "c", Name: "Мир 3", Account: devName, Played: now.Add(-50 * time.Hour), Busy: true},
 			{Path: "d", Name: "Сложный, без машины", Started: true, Money: 90, Day: 11, Diff: 2, Account: devName, Played: now.Add(-300 * time.Hour)},
 			{Path: "e", Name: "Пятый", Started: true, Money: 400, Day: 0, Diff: 1, Account: devName, Played: now.Add(-400 * time.Hour)},
 			{Path: "f", Name: "Шестой", Started: true, Money: 400, Day: 1, Diff: 1, Account: devName, Played: now.Add(-500 * time.Hour)},
