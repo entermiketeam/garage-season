@@ -553,6 +553,8 @@ type State struct {
 	SpongeWet      float64            `json:"sponge_wet,omitempty"`   // сколько воды в губке (0..1)
 	SpongeGiven    bool               `json:"sponge_given,omitempty"` // ведро с губкой уже поставили в гараж
 	CarpN          int                `json:"carp_n,omitempty"`       // сколько карасей поймано (для имён)
+	WorldName      string             `json:"world_name,omitempty"`   // название мира (worlds.go); пусто — «Мой первый мир»
+	WorldCreated   string             `json:"world_created,omitempty"`
 }
 
 const (

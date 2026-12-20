@@ -61,6 +61,8 @@ func (gm *Game) updateMenu() {
 		}
 	}
 	switch gm.menu {
+	case menuWorlds:
+		gm.updateWorlds()
 	case menuRegister:
 		gm.updateRegister()
 	case menuDifficulty:
@@ -108,6 +110,10 @@ func (gm *Game) updateMenu() {
 func (gm *Game) drawMenu() {
 	if gm.menu == menuRegister {
 		gm.drawRegister()
+		return
+	}
+	if gm.menu == menuWorlds {
+		gm.drawWorlds()
 		return
 	}
 	rect(0, 0, ScreenW, ScreenH, color.RGBA{8, 10, 14, 215})

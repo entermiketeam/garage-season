@@ -165,13 +165,18 @@ type Game struct {
 	washAim            *washHit   // губка наведена на свою машину (sponge.go)
 	washT, washRub     float64    // звук мытья; фаза движения руки
 	foam               []foamBlob // мыльная пена на кузове
+	worldsUI           worldsUI   // экран миров (worlds.go)
 }
 
 const reach = 2.4
 
-func NewGame() *Game {
+func NewGame() *Game { return newGameIn(NewWorld()) }
+
+// newGameIn — игра из сохранения saveFile на готовой карте (карта у всех миров одна,
+// а всё, чем миры различаются, лежит в сохранении).
+func newGameIn(w *World) *Game {
 	gm := &Game{flags: map[string]bool{}, eye: 1.68, instAnim: map[string]float64{}}
-	gm.world = NewWorld()
+	gm.world = w
 	gm.st = loadState()
 	gm.accounts = loadAccounts()
 	if gm.st.Started && gm.st.Account == "" {
@@ -254,6 +259,9 @@ func loadState() *State {
 }
 
 func (gm *Game) save() {
+	if gm.worldsUI.notEntered {
+		return // мир открыт только как фон экрана миров: в него ещё не заходили — не трогаем
+	}
 	if gm.netGuest() {
 		// в гостях мир чужой: сохраняем только своё (каким оно было до подключения)
 		if own := gm.net.own; own != nil {
@@ -661,7 +669,8 @@ func (gm *Game) mouseDelta() (float64, float64) {
 }
 
 // Кнопки меню паузы.
-var pauseButtons = []string{"Продолжить", "Сохранить игру", "Справка по сборке", "Достижения", "Аккаунт и настройки", "Взятка разработчику Mike228", "Сетевая игра с другом", "Сохранить и выйти", "звук", "язык"}
+// Последние две — «звук» и «язык»: вместо них рисуются свои подписи.
+var pauseButtons = []string{"Продолжить", "Сохранить игру", "Миры", "Справка по сборке", "Достижения", "Аккаунт и настройки", "Взятка разработчику Mike228", "Сетевая игра с другом", "Сохранить и выйти", "звук", "язык"}
 
 // applyVolume — громкость из сохранения (по умолчанию 50%).
 func (gm *Game) applyVolume() {
@@ -669,7 +678,9 @@ func (gm *Game) applyVolume() {
 	if !s.VolumeSet {
 		s.Volume, s.VolumeSet = 50, true
 	}
-	rl.SetMasterVolume(float32(s.Volume) / 100)
+	if rl.IsWindowReady() { // в проверках окна и звука нет
+		rl.SetMasterVolume(float32(s.Volume) / 100)
+	}
 }
 
 func (gm *Game) volumeButton() string {
@@ -680,8 +691,8 @@ func (gm *Game) volumeButton() string {
 }
 
 func pauseButtonRect(i int) (x, y, w, h float64) {
-	w, h = 380, 40
-	return ScreenW/2 - w/2, ScreenH/2 - 198 + float64(i)*45, w, h
+	w, h = 380, 37
+	return ScreenW/2 - w/2, ScreenH/2 - 194 + float64(i)*41, w, h
 }
 
 func (gm *Game) updatePause() {
@@ -694,25 +705,27 @@ func (gm *Game) updatePause() {
 		if float64(m.X) < x || float64(m.X) > x+w || float64(m.Y) < y || float64(m.Y) > y+h {
 			continue
 		}
-		switch i {
-		case 0:
+		switch pauseButtons[i] {
+		case "Продолжить":
 			gm.paused = false
-		case 1:
+		case "Сохранить игру":
 			gm.save()
 			gm.Good("Игра сохранена")
-		case 3:
+		case "Миры":
+			gm.openWorlds(true)
+		case "Достижения":
 			gm.paused = false
 			gm.openMenu("Достижения", "Получаешь — выскакивают в углу экрана", gm.achItems)
-		case 4:
+		case "Аккаунт и настройки":
 			gm.paused = false
 			gm.openAccountMenu()
-		case 5:
+		case "Взятка разработчику Mike228":
 			gm.openMenu("Взятка разработчику Mike228", "Возьмёт 10% твоих денег — и машина, с которой работаешь, снова как новая", gm.bribeItems)
 			gm.paused = false
-		case 6:
+		case "Сетевая игра с другом":
 			gm.paused = false
 			gm.openMenu("Сетевая игра с другом", "Друг приходит в твой мир и чинит вместе с тобой. Его сохранение не трогается", gm.netItems)
-		case 8:
+		case "звук":
 			// 100 → 75 → 50 → 25 → выкл → 100
 			v := gm.st.Volume - 25
 			if v < 0 {
@@ -720,7 +733,7 @@ func (gm *Game) updatePause() {
 			}
 			gm.st.Volume = v
 			gm.applyVolume()
-		case 9:
+		case "язык":
 			if lang == "ru" {
 				gm.st.Lang = "en"
 			} else {
@@ -728,9 +741,9 @@ func (gm *Game) updatePause() {
 			}
 			setLang(gm.st.Lang)
 			rl.SetWindowTitle(tr("Гаражный сезон"))
-		case 2:
+		case "Справка по сборке":
 			gm.help = !gm.help
-		case 7:
+		case "Сохранить и выйти":
 			gm.save()
 			gm.quit = true
 		}

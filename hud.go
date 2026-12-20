@@ -106,6 +106,9 @@ func (gm *Game) drawHUD() {
 	switch {
 	case gm.menu != menuNone:
 		gm.drawMenu()
+		if gm.prompt != nil {
+			gm.drawPrompt() // название нового мира вводится поверх экрана миров
+		}
 		return
 	case gm.onTruck:
 		gm.drawTruckHUD()
@@ -618,7 +621,7 @@ var helpLines = []string{
 	"ПОГОДА — по настоящему месяцу (температура под часами): зимой мороз и метели, весной паводки, летом жара. В снегу колеи и скользко, машина на улице в инее (печка или гараж отогреют).",
 	"  За забором рынка пьяница Толик продаёт инжектор: ставится вместо карбюратора, настройка не нужна, мотор мощнее. ЛКМ с пустыми руками — удар.",
 	"",
-	"Esc — пауза и меню (сохранить / выйти), Cmd+Q — сохранить и выйти. Автосохранение раз в минуту. Новая игра — удали save.json.   H/Esc — закрыть",
+	"Esc — пауза и меню (сохранить / выйти), Cmd+Q — сохранить и выйти. Автосохранение раз в минуту. Новый мир — пауза → «Миры».   H/Esc — закрыть",
 }
 
 func (gm *Game) drawHelp() {
@@ -656,6 +659,11 @@ func (gm *Game) drawPause() {
 		if i == len(pauseButtons)-2 {
 			label = gm.volumeButton()
 		}
+		raw := false
+		if label == "Миры" {
+			// название мира — как есть, без перевода (worlds.go)
+			label, raw = tr("Миры · сейчас «")+shortName(gm.myWorldName(), 16)+"»", true
+		}
 		x, y, w, h := pauseButtonRect(i)
 		bg := color.RGBA{45, 45, 50, 240}
 		if float64(m.X) >= x && float64(m.X) <= x+w && float64(m.Y) >= y && float64(m.Y) <= y+h {
@@ -663,7 +671,11 @@ func (gm *Game) drawPause() {
 		}
 		rect(x, y, w, h, bg)
 		rl.DrawRectangleLines(int32(x), int32(y), int32(w), int32(h), color.RGBA{200, 180, 100, 255})
-		txtC(label, x+w/2, y+12, 21, color.RGBA{250, 250, 250, 255})
+		if raw {
+			txtRawC(label, x+w/2, y+9, 21, color.RGBA{250, 250, 250, 255})
+		} else {
+			txtC(label, x+w/2, y+9, 21, color.RGBA{250, 250, 250, 255})
+		}
 	}
 	_, ly, _, lh := pauseButtonRect(len(pauseButtons) - 1)
 	txtC("Esc — вернуться в игру · Cmd+Q — сохранить и выйти в любой момент", ScreenW/2, ly+lh+12, 17, colInfo)

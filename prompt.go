@@ -115,7 +115,7 @@ func (gm *Game) drawPrompt() {
 	if int(rl.GetTime()*2)%2 == 0 {
 		cursor = "|"
 	}
-	txt(p.Text+cursor, x+16, y+12, 28, color.RGBA{250, 250, 250, 255})
+	txtRaw(p.Text+cursor, x+16, y+12, 28, color.RGBA{250, 250, 250, 255}) // что напечатал — то и видно, без перевода
 	txtC("Enter — готово · Esc — отмена", ScreenW/2, y+68, 18, color.RGBA{180, 180, 180, 255})
 	if p.Err != "" {
 		txtC(p.Err, ScreenW/2, y+98, 20, colBad)

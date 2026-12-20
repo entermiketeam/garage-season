@@ -41,6 +41,11 @@ func main() {
 	loadFonts()
 
 	shot := os.Getenv("GARAGE_SHOT")
+	pickWorld := false
+	if shot == "" {
+		// миры (worlds.go): старое сохранение — в «Мой первый мир», открывается последний мир
+		pickWorld = prepareWorlds() && !hidden
+	}
 	gm := NewGame()
 	rl.SetWindowTitle(tr("Гаражный сезон"))
 	setWindowLogo(os.Getenv("GARAGE_SHOT_MODE") == "logo")
@@ -89,6 +94,10 @@ func main() {
 		debugNoPause = true
 	}
 	gm.Msg("Добро пожаловать в гараж! H — справка, мышь — осмотреться.")
+	if pickWorld {
+		gm.openWorlds(false) // при запуске — экран миров: последний мир виден за ним
+		gm.worldsUI.notEntered = true
+	}
 	rl.SetWindowMinSize(1100, 640)
 
 	// замер скорости (только для отладки): GARAGE_BENCH=кадров, GARAGE_PROFILE=файл
@@ -114,6 +123,9 @@ func main() {
 		ScreenW, ScreenH = float64(rl.GetScreenWidth()), float64(rl.GetScreenHeight())
 		if shot == "" {
 			gm.Update(dt)
+			if ng := gm.worldsUI.next; ng != nil {
+				gm = ng // перешли в другой мир
+			}
 			if arec != nil && arec.tick(gm, dt) {
 				gm.quit = true
 			}
@@ -1067,6 +1079,33 @@ func debugSetup(gm *Game, mode string) {
 	case "pause":
 		gm.paused = true
 		look(G.X+3.0, 1.68, G.Z-4.0, G.X-1.0, 0.6, G.Z+1.5)
+	case "worlds", "worldsdel", "worldsnew", "worldsstart":
+		// экран миров (без файлов: список выдуманный); worldsstart — как при запуске;
+		// GARAGE_LANG=ru — по-русски
+		if l := os.Getenv("GARAGE_LANG"); l != "" {
+			setLang(l)
+		}
+		look(G.X+3.0, 1.68, G.Z-4.0, G.X-1.0, 0.6, G.Z+1.5)
+		now := time.Now()
+		u := &gm.worldsUI
+		u.list = []worldInfo{
+			{Path: saveFile, Name: worldTitle(""), Started: true, Money: 143070799, Day: 52, Diff: 1, Account: devName, Played: now},
+			{Path: "b", Name: "Папин мир", Started: true, Money: 1850, Day: 3, Diff: 0, Account: "Papa", Played: now.Add(-26 * time.Hour)},
+			{Path: "c", Name: "Мир 3", Account: devName, Played: now.Add(-50 * time.Hour)},
+			{Path: "d", Name: "Сложный, без машины", Started: true, Money: 90, Day: 11, Diff: 2, Account: devName, Played: now.Add(-300 * time.Hour)},
+			{Path: "e", Name: "Пятый", Started: true, Money: 400, Day: 0, Diff: 1, Account: devName, Played: now.Add(-400 * time.Hour)},
+			{Path: "f", Name: "Шестой", Started: true, Money: 400, Day: 1, Diff: 1, Account: devName, Played: now.Add(-500 * time.Hour)},
+		}
+		u.fromPause = mode != "worldsstart"
+		u.notEntered = mode == "worldsstart"
+		gm.menu = menuWorlds
+		switch mode {
+		case "worldsdel":
+			w := u.list[1]
+			u.del, u.delAt = &w, now
+		case "worldsnew":
+			gm.askNewWorld()
+		}
 	default:
 		look(G.X+3.0, 1.68, G.Z-4.0, G.X-1.0, 0.6, G.Z+1.5)
 	}

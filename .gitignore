@@ -6,5 +6,6 @@ Garage Season.app/
 save.json
 save_before_*.json
 accounts.json
+worlds/
 
 .DS_Store
