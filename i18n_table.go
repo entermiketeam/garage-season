@@ -3,6 +3,13 @@
 package main
 
 var trPairs = [][2]string{
+	// пассажир (passenger.go)
+	{"Подойди к машине хозяина", "Walk up to the host's car"},
+	{"Руки заняты — сначала положи то, что держишь", "Your hands are full — put down what you're holding first"},
+	{"Ты пассажир: едешь с хозяином. Мышь — смотреть по сторонам, F — выйти", "You're a passenger riding with the host. Mouse — look around, F — get out"},
+	{"На ходу не выпрыгнешь — подожди, пока машина остановится", "You can't jump out on the move — wait until the car stops"},
+	{"Ты пассажир — едешь с хозяином · мышь — смотреть по сторонам · F — выйти", "You're a passenger riding with the host · mouse — look around · F — get out"},
+	{"В гостях ходишь пешком: за рулём — хозяин сервера. Подойди к его машине — F, и поедешь пассажиром", "Guests go on foot: the server host drives. Walk up to the car and press F to ride as a passenger"},
 	// чат (chat.go)
 	{"Чат:", "Chat:"},
 	{"напиши — увидят все на сервере", "type — everyone on the server will see it"},
@@ -58,7 +65,7 @@ var trPairs = [][2]string{
 	{"Адрес сервера — он есть у друга на экране серверов (например 192.168.1.5)", "The server's address — your friend sees it on the servers screen (e.g. 192.168.1.5)"},
 	{"Введи адрес сервера", "Enter the server address"},
 	{"Подключаюсь к серверу «", "Joining the server «"},
-	{"СЕТЕВАЯ ИГРА: пауза → «Серверы» — «Создать сервер», придумай название, и сервер сам появится в списке у друга в той же сети Wi-Fi. Друг выбирает его и жмёт «Подключиться к серверу». Друг ходит пешком и чинит вместе с тобой. T — чат.", "MULTIPLAYER: Pause → «Servers» — «Create a server», give it a name, and it shows up by itself in your friend's list on the same Wi-Fi. Your friend picks it and presses «Join the server». Your friend walks around and repairs with you. T — chat."},
+	{"СЕТЕВАЯ ИГРА: пауза → «Серверы» — «Создать сервер», придумай название, и сервер сам появится в списке у друга в той же сети Wi-Fi. Друг выбирает его и жмёт «Подключиться к серверу». Друг ходит пешком и чинит вместе с тобой, а у твоей машины F — садится пассажиром. T — чат.", "MULTIPLAYER: Pause → «Servers» — «Create a server», give it a name, and it shows up by itself in your friend's list on the same Wi-Fi. Your friend picks it and presses «Join the server». Your friend walks around and repairs with you, and presses F at your car to ride as a passenger. T — chat."},
 	// миры (worlds.go)
 	{"Миры", "Worlds"},
 	{"Миры · сейчас «", "Worlds · now «"},

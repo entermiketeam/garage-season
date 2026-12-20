@@ -114,7 +114,7 @@ func cross3(a, b V3) V3 {
 
 // drawViewModel — руки и инструмент в руках (вид от первого лица).
 func (gm *Game) drawViewModel() {
-	if gm.inCar || gm.onMoped || gm.bike != nil || gm.onTruck || gm.bench != nil || gm.dead || gm.held == "block" {
+	if gm.inCar || gm.passenger || gm.onMoped || gm.bike != nil || gm.onTruck || gm.bench != nil || gm.dead || gm.held == "block" {
 		return
 	}
 	s := gm.st

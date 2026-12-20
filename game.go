@@ -145,6 +145,9 @@ type Game struct {
 	chatInput          string
 	chatClock          float64
 	chatHinted         bool
+	passenger          bool // в гостях — пассажиром в машине хозяина (passenger.go)
+	passPrev           V3
+	passSpeed          float64
 	netShowedHelp      bool
 	grinderSpin        float64 // угол круга болгарки в руках
 	grinderRPM         float64
@@ -573,7 +576,11 @@ func (gm *Game) Update(dt float64) {
 	if gm.inCar || gm.onTruck || gm.bike != nil || gm.onMoped {
 		gm.snd.SetGrinder(0, 0)
 	}
-	if gm.inCar {
+	if gm.passenger {
+		gm.updatePassenger(dt)
+		c := &gm.car
+		c.Throttle, c.Brake, c.Clutch = 0, 0, 0
+	} else if gm.inCar {
 		crank = gm.updateCar(dt)
 	} else if gm.onTruck {
 		gm.updateTruck(dt)
@@ -602,6 +609,7 @@ func (gm *Game) Update(dt float64) {
 	gm.engineTick(dt, crank)
 	gm.physStep(dt)
 	gm.netFollowHostCar()
+	gm.passengerSeat()
 	gm.waterTick(dt)
 	gm.grimeTick(dt)
 	gm.glassTick(dt)
@@ -965,7 +973,13 @@ func (gm *Game) updateFoot(dt float64) {
 	fKey := rl.IsKeyPressed(rl.KeyF)
 	if fKey && gm.netGuest() {
 		fKey = false
-		gm.Warn("В гостях ходишь пешком: за рулём — хозяин сервера. Помогай ему чинить!")
+		if gm.nearHostCar() {
+			if msg := gm.sitPassenger(); msg != "" { // у машины хозяина — сесть пассажиром
+				gm.Warn(msg)
+			}
+			return
+		}
+		gm.Warn("В гостях ходишь пешком: за рулём — хозяин сервера. Подойди к его машине — F, и поедешь пассажиром")
 	}
 	// сесть в говновоз
 	if fKey && gm.nearTruck() {

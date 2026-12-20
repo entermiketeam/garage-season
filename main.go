@@ -1139,6 +1139,23 @@ func debugSetup(gm *Game, mode string) {
 		if mode != "netchatlog" {
 			gm.chatOn, gm.chatInput = true, "сейчас приду, грею мотор"
 		}
+	case "netpass", "netpasshost":
+		// пассажир: netpass — гость на пассажирском месте (хозяин за рулём), netpasshost —
+		// хозяин за рулём смотрит на гостя рядом
+		if l := os.Getenv("GARAGE_LANG"); l != "" {
+			setLang(l)
+		}
+		assemble(999)
+		host := mode == "netpasshost"
+		gm.net = &Net{host: host, in: make(chan netIn, 1), done: make(chan struct{}), addr: "192.168.0.11:28228", srvName: "Гараж с папой", srvHost: devName, gotFull: true}
+		pr := &peer{name: devName, id: 1, pose: netPose{InCar: true}}
+		if host {
+			pr = &peer{name: "Papa", id: 1, pose: netPose{Pass: true}}
+			gm.inCar, gm.lookYaw, gm.lookP = true, 1.15, -0.2
+		} else {
+			gm.passenger, gm.lookYaw, gm.lookP = true, -0.95, -0.2
+		}
+		gm.net.peers = append(gm.net.peers, pr)
 	case "worlds", "worldsdel", "worldsnew", "worldsstart":
 		// экран миров (без файлов: список выдуманный); worldsstart — как при запуске;
 		// GARAGE_LANG=ru — по-русски

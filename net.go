@@ -40,6 +40,7 @@ type netPose struct {
 	Held, Hand          string  `json:",omitempty"`
 	Swim                float64 `json:",omitempty"` // в воде: насколько ниже обычного (по грудь, вплавь)
 	Disc                int     `json:",omitempty"`
+	Pass                bool    `json:",omitempty"` // гость — пассажиром в машине хозяина (passenger.go)
 }
 
 // netCur — текущая машина хозяина и то, что видно всем (раз в секунду).
@@ -291,6 +292,7 @@ func (gm *Game) netStop(why string) {
 	close(n.done)
 	gm.net = nil
 	gm.chat, gm.chatOn, gm.chatInput = nil, false, "" // переписка — только этой сетевой игры
+	gm.passenger = false
 	if !n.host && n.own != nil {
 		gm.held = ""
 		gm.st = n.own
@@ -352,7 +354,7 @@ func (gm *Game) myPose() *netPose {
 	c := &gm.car
 	p := &netPose{X: gm.px, Y: gm.py, Z: gm.pz, Yaw: gm.yaw, Pitch: gm.pitch, Walk: gm.stepT,
 		InCar: gm.inCar, CX: c.X, CY: c.Y, CZ: c.Z, CH: c.H, CP: c.Pitch, CR: c.Wheelie, Steer: c.Steer, RPM: c.RPM, Running: c.Running,
-		Held: gm.held, Hand: gm.st.Hand, Disc: gm.st.Disc, Swim: gm.swim.Off}
+		Held: gm.held, Hand: gm.st.Hand, Disc: gm.st.Disc, Swim: gm.swim.Off, Pass: gm.passenger}
 	return p
 }
 
@@ -895,6 +897,12 @@ func (gm *Game) drawNetPlayers(camP V3) {
 			continue
 		}
 		ps := p.pose
+		if ps.Pass {
+			if n.host {
+				drawPassenger(gm.car.Pose(), netLook(p.id)) // гость едет рядом с тобой
+			}
+			continue
+		}
 		if ps.InCar {
 			if !n.host {
 				drawDriver(gm.car.Pose(), 0) // хозяин за рулём своей машины

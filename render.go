@@ -505,6 +505,13 @@ func (gm *Game) camera() rl.Camera3D {
 		cam.Position, cam.Target = rv(e), rv(t)
 		return cam
 	}
+	if gm.passenger {
+		eye, dir := gm.passengerRay()
+		cam.Position = rv(eye)
+		cam.Target = rv(eye.Add(dir))
+		cam.Fovy = 75
+		return cam
+	}
 	if gm.inCar {
 		c := &gm.car
 		p := c.Pose()
